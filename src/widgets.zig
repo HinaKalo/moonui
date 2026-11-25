@@ -9,6 +9,7 @@ const icons = @import("icons.zig");
 const layout = @import("layout.zig");
 const textedit = @import("textedit.zig");
 const clipboard = @import("clipboard.zig");
+const qr_mod = @import("qr.zig");
 const Renderer = @import("renderer.zig").Renderer;
 
 const Vec2 = math.Vec2;
@@ -1372,16 +1373,80 @@ pub fn spinner(o: SpinnerOptions) void {
     spinnerAt(u.dl(), r.center(), o.size * 0.42, u.theme.tone(o.tone));
 }
 
+pub const QrOptions = struct {
+    /// Edge length including the quiet zone (DIPs).
+    size: f32 = 200,
+    ecc: qr_mod.Ecc = .medium,
+    /// Light border in modules (scanners need at least 2; the standard says 4).
+    quiet: u8 = 3,
+};
+
+/// Two most recent encodings (a QR code is usually redrawn every frame).
+var qr_cache: [2]struct { hash: u64 = 0, len: usize = 0, qr: ?qr_mod.Qr = null } = .{ .{}, .{} };
+var qr_cache_next: usize = 0;
+
+fn cachedQr(content: []const u8, ecc: qr_mod.Ecc) ?*const qr_mod.Qr {
+    const h = std.hash.Wyhash.hash(@intFromEnum(ecc), content);
+    for (&qr_cache) |*e| if (e.qr != null and e.hash == h and e.len == content.len) return &e.qr.?;
+    const e = &qr_cache[qr_cache_next];
+    qr_cache_next = (qr_cache_next + 1) % qr_cache.len;
+    e.* = .{ .hash = h, .len = content.len, .qr = qr_mod.encodeText(content, ecc) catch null };
+    return if (e.qr) |*q| q else null;
+}
+
+/// Draws `content` as a QR code: dark modules on white in every theme (phone
+/// scanners need that contrast), modules snapped to device pixels. Returns
+/// false (and draws nothing) when the text does not fit in a QR code.
+pub fn qrCode(content: []const u8, o: QrOptions) bool {
+    const u = ui.get();
+    const q = cachedQr(content, o.ecc) orelse return false;
+    const n: f32 = @floatFromInt(@as(u32, q.size) + 2 * @as(u32, o.quiet));
+    const scale = u.renderer.pixelScale();
+    // Whole device pixels per module keep the edges crisp.
+    const cell = @max(@floor(o.size * scale / n), 1) / scale;
+    const side = cell * n;
+    const r = u.allocRect(v2(side, side));
+    if (u.isCulled(r)) return true;
+    u.dl().rectFilled(r, Color.hex(0xFFFFFF), 6);
+    const ox = r.min.x + cell * @as(f32, @floatFromInt(o.quiet));
+    const oy = r.min.y + cell * @as(f32, @floatFromInt(o.quiet));
+    const dark = Color.hex(0x000000);
+    var y: usize = 0;
+    while (y < q.size) : (y += 1) {
+        // Runs of dark modules in a row become one rectangle.
+        var x: usize = 0;
+        while (x < q.size) {
+            if (!q.get(x, y)) {
+                x += 1;
+                continue;
+            }
+            const start = x;
+            while (x < q.size and q.get(x, y)) x += 1;
+            const fx: f32 = @floatFromInt(start);
+            const fy: f32 = @floatFromInt(y);
+            const w: f32 = @floatFromInt(x - start);
+            u.dl().rectFilled(Rect.xywh(ox + fx * cell, oy + fy * cell, w * cell, cell), dark, 0);
+        }
+    }
+    return true;
+}
+
 pub const AvatarOptions = struct {
     size: f32 = 36,
     color: ?Color = null,
     status: ?Tone = null,
+    /// Picture (`ui.createImage` id) drawn as a circle; 0 = the initial.
+    image: u32 = 0,
 };
 
 pub fn avatar(name: []const u8, o: AvatarOptions) void {
     const u = ui.get();
     const s = o.size;
     const r = u.allocRect(v2(s, s));
+    if (o.image != 0) {
+        @import("chat.zig").avatarImageAt(r, name, o.image, o.status);
+        return;
+    }
     const base = o.color orelse hashColor(name);
     u.dl().gradient(r, base.lighten(0.18), base.darken(0.12), s * 0.5, false);
 

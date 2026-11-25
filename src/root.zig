@@ -19,6 +19,7 @@ pub const textedit = @import("textedit.zig");
 pub const shell = @import("shell.zig");
 pub const notification = @import("toast.zig");
 pub const image = @import("image.zig");
+pub const qr = @import("qr.zig");
 
 // Core types
 pub const Vec2 = math.Vec2;
@@ -164,6 +165,7 @@ pub const BadgeOptions = widgets.BadgeOptions;
 pub const ProgressOptions = widgets.ProgressOptions;
 pub const SpinnerOptions = widgets.SpinnerOptions;
 pub const AvatarOptions = widgets.AvatarOptions;
+pub const QrOptions = widgets.QrOptions;
 pub const SparklineOptions = widgets.SparklineOptions;
 pub const ToastOptions = widgets.ToastOptions;
 pub const MenuItemOptions = widgets.MenuItemOptions;
@@ -198,6 +200,7 @@ pub const progress = widgets.progress;
 pub const progressIndeterminate = widgets.progressIndeterminate;
 pub const spinner = widgets.spinner;
 pub const avatar = widgets.avatar;
+pub const qrCode = widgets.qrCode;
 pub const divider = widgets.divider;
 pub const dividerText = widgets.dividerText;
 pub const tooltip = widgets.tooltip;
@@ -229,4 +232,5 @@ test {
     _ = shell;
     _ = notification;
     _ = image;
+    _ = qr;
 }

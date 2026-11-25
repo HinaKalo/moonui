@@ -25,6 +25,8 @@ pub const ConversationOptions = struct {
     pinned: bool = false,
     online: bool = false,
     selected: bool = false,
+    /// Avatar picture (`ui.createImage` id); 0 = the name's initial.
+    avatar_image: u32 = 0,
 };
 
 pub fn conversation(id_str: [:0]const u8, o: ConversationOptions) bool {
@@ -51,7 +53,7 @@ pub fn conversation(id_str: [:0]const u8, o: ConversationOptions) bool {
     // Avatar
     const av_s: f32 = 38;
     const av_r = Rect.fromSize(v2(r.min.x + 10, r.center().y - av_s * 0.5), v2(av_s, av_s));
-    drawAvatarAt(u, av_r, o.name, if (o.online) .success else null);
+    drawAvatarAt(u, av_r, o.name, o.avatar_image, if (o.online) .success else null);
 
     const tx = av_r.max.x + 10;
     const right_edge = r.max.x - 10;
@@ -125,6 +127,8 @@ pub const Message = struct {
 pub const MessageOptions = struct {
     pos: GroupPos = .single,
     show_author: bool = true,
+    /// Author avatar picture (`ui.createImage` id); 0 = the initial.
+    avatar_image: u32 = 0,
     max_width_ratio: f32 = 0.68,
 };
 
@@ -198,7 +202,7 @@ pub fn message(id_str: [:0]const u8, msg: Message, o: MessageOptions) MessageEve
     ev.right_clicked = u.input.mouse_right_pressed and u.canInteract(br);
 
     if (show_av) {
-        drawAvatarAt(u, Rect.xywh(row.min.x, by, av_s, av_s), msg.author, null);
+        drawAvatarAt(u, Rect.xywh(row.min.x, by, av_s, av_s), msg.author, o.avatar_image, null);
     }
     if (show_name) {
         u.dl().text(v2(bx + 2, row.min.y), p.text_muted, msg.author, .{ .size = t.type.caption, .weight = .semibold }, 0);
@@ -365,10 +369,21 @@ pub fn Composer(comptime capacity: usize) type {
 
 /// Paints a name-initials avatar into `r` (no layout allocation).
 pub fn avatarAt(r: Rect, name: []const u8, status: ?ui.Tone) void {
-    drawAvatarAt(ui.get(), r, name, status);
+    drawAvatarAt(ui.get(), r, name, 0, status);
 }
 
-fn drawAvatarAt(u: *ui.UiContext, r: Rect, name: []const u8, status: ?ui.Tone) void {
+/// Paints an avatar picture (`ui.createImage` id) as a circle into `r`;
+/// `image == 0` falls back to the name's initial (still loading / none).
+pub fn avatarImageAt(r: Rect, name: []const u8, image: u32, status: ?ui.Tone) void {
+    drawAvatarAt(ui.get(), r, name, image, status);
+}
+
+fn drawAvatarAt(u: *ui.UiContext, r: Rect, name: []const u8, image: u32, status: ?ui.Tone) void {
+    if (image != 0) {
+        u.dl().image(r, image, r.w() * 0.5, 1.0);
+        drawStatusDot(u, r, status);
+        return;
+    }
     const palette = [_]Color{
         Color.hex(0x7C6CFF), Color.hex(0x2DD4BF), Color.hex(0xF59E0B), Color.hex(0xEC4899),
         Color.hex(0x60A5FA), Color.hex(0x34D399), Color.hex(0xF87171), Color.hex(0xA78BFA),
@@ -403,11 +418,13 @@ fn drawAvatarAt(u: *ui.UiContext, r: Rect, name: []const u8, status: ?ui.Tone) v
     const style: TextStyle = .{ .size = s * 0.4, .weight = .semibold };
     const ts = u.renderer.measureText(initials[0..n], style, 0);
     u.dl().text(v2(r.min.x + (s - ts.x) * 0.5, r.min.y + (s - ts.y) * 0.5), base.contrastText(), initials[0..n], style, 0);
+    drawStatusDot(u, r, status);
+}
 
-    if (status) |st| {
-        const dr = s * 0.14;
-        const dc = v2(r.max.x - dr * 1.1, r.max.y - dr * 1.1);
-        u.dl().circleFilled(dc, dr + 2, u.theme.palette.bg);
-        u.dl().circleFilled(dc, dr, u.theme.tone(st));
-    }
+fn drawStatusDot(u: *ui.UiContext, r: Rect, status: ?ui.Tone) void {
+    const st = status orelse return;
+    const dr = r.w() * 0.14;
+    const dc = v2(r.max.x - dr * 1.1, r.max.y - dr * 1.1);
+    u.dl().circleFilled(dc, dr + 2, u.theme.palette.bg);
+    u.dl().circleFilled(dc, dr, u.theme.tone(st));
 }
