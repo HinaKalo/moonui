@@ -6,6 +6,7 @@ const d3d = @import("win32/d3d_dxgi.zig");
 const dcomp = @import("win32/dcomp.zig");
 const d2d = @import("win32/d2d1.zig");
 const dwrite = @import("win32/dwrite.zig");
+const gpu_mod = @import("gpu.zig");
 const math = @import("math.zig");
 const Color = @import("color.zig").Color;
 const dl_mod = @import("drawlist.zig");
@@ -13,6 +14,7 @@ const dl_mod = @import("drawlist.zig");
 const Vec2 = math.Vec2;
 const Rect = math.Rect;
 const DrawList = dl_mod.DrawList;
+const Transform2D = dl_mod.Transform2D;
 const TextStyle = dl_mod.TextStyle;
 const TextWeight = dl_mod.TextWeight;
 
@@ -129,6 +131,9 @@ pub fn byteOffsetOf(str: []const u8, index: u32) usize {
 
 pub const Renderer = struct {
     allocator: std.mem.Allocator,
+    owned_gpu: ?gpu_mod.GraphicsDevice = null,
+    gpu: *gpu_mod.GraphicsDevice = undefined,
+
     d3d_device: ?*d3d.ID3D11Device = null,
     d3d_ctx: ?*d3d.ID3D11DeviceContext = null,
     dxgi_device: ?*d3d.IDXGIDevice = null,
@@ -165,8 +170,26 @@ pub const Renderer = struct {
     pub const default_font_locale = "zh-cn";
 
     pub fn init(allocator: std.mem.Allocator, hwnd: win32.HWND, width: u32, height: u32, dpi: f32) !Renderer {
+        var dev = try gpu_mod.GraphicsDevice.init(allocator);
+        errdefer dev.deinit();
+
+        var self = try initWithDevice(allocator, &dev, hwnd, width, height, dpi);
+        self.owned_gpu = dev;
+        self.gpu = &self.owned_gpu.?;
+        return self;
+    }
+
+    pub fn initWithDevice(allocator: std.mem.Allocator, dev: *gpu_mod.GraphicsDevice, hwnd: win32.HWND, width: u32, height: u32, dpi: f32) !Renderer {
         var self: Renderer = .{
             .allocator = allocator,
+            .gpu = dev,
+            .d3d_device = dev.d3d_device,
+            .d3d_ctx = dev.d3d_ctx,
+            .dxgi_device = dev.dxgi_device,
+            .dcomp_device = dev.dcomp_device,
+            .d2d_factory = dev.d2d_factory,
+            .d2d_device = dev.d2d_device,
+            .dwrite_factory = dev.dwrite_factory,
             .font_cache = std.AutoHashMap(FontKey, *dwrite.IDWriteTextFormat).init(allocator),
             .layout_cache = std.AutoHashMap(LayoutKey, LayoutEntry).init(allocator),
             .images = std.AutoHashMap(u32, ImageEntry).init(allocator),
@@ -178,50 +201,7 @@ pub const Renderer = struct {
         _ = win32.utf8ToUtf16Z(&self.font_locale, default_font_locale);
         errdefer self.deinit();
 
-        // 1. Direct3D 11 device with BGRA support for Direct2D interop
-        var hr = d3d.D3D11CreateDevice(
-            null,
-            d3d.D3D_DRIVER_TYPE_HARDWARE,
-            null,
-            d3d.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            null,
-            0,
-            d3d.D3D11_SDK_VERSION,
-            &self.d3d_device,
-            null,
-            &self.d3d_ctx,
-        );
-        if (com.failed(hr)) {
-            hr = d3d.D3D11CreateDevice(
-                null,
-                d3d.D3D_DRIVER_TYPE_WARP,
-                null,
-                d3d.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                null,
-                0,
-                d3d.D3D11_SDK_VERSION,
-                &self.d3d_device,
-                null,
-                &self.d3d_ctx,
-            );
-            if (com.failed(hr)) return error.D3D11InitFailed;
-        }
-
-        const unk: *com.IUnknown = @ptrCast(@alignCast(self.d3d_device.?));
-        self.dxgi_device = unk.queryInterface(d3d.IDXGIDevice, &d3d.IID_IDXGIDevice) orelse return error.DXGIInitFailed;
-
-        const adapter = self.dxgi_device.?.getAdapter() orelse return error.DXGIInitFailed;
-        defer {
-            var a: ?*d3d.IDXGIAdapter = adapter;
-            com.safeRelease(&a);
-        }
-        const dxgi_factory = adapter.getParentFactory2() orelse return error.DXGIInitFailed;
-        defer {
-            var f: ?*d3d.IDXGIFactory2 = dxgi_factory;
-            com.safeRelease(&f);
-        }
-
-        // 2. DirectComposition SwapChain (premultiplied alpha, flip sequential)
+        // 1. Per-window DirectComposition SwapChain (premultiplied alpha, flip sequential)
         const sc_desc: d3d.DXGI_SWAP_CHAIN_DESC1 = .{
             .Width = self.pixel_w,
             .Height = self.pixel_h,
@@ -230,27 +210,20 @@ pub const Renderer = struct {
             .SwapEffect = d3d.DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
             .AlphaMode = d3d.DXGI_ALPHA_MODE_PREMULTIPLIED,
         };
-        self.swapchain = dxgi_factory.createSwapChainForComposition(self.dxgi_device.?, &sc_desc) orelse return error.SwapChainFailed;
+        self.swapchain = dev.dxgi_factory.createSwapChainForComposition(dev.dxgi_device, &sc_desc) orelse return error.SwapChainFailed;
 
-        // 3. DirectComposition Device -> Target(HWND) -> Visual(SwapChain)
-        self.dcomp_device = dcomp.createDevice(self.dxgi_device.?) orelse return error.DCompInitFailed;
-        self.dcomp_target = self.dcomp_device.?.createTargetForHwnd(hwnd, true) orelse return error.DCompInitFailed;
-        self.dcomp_visual = self.dcomp_device.?.createVisual() orelse return error.DCompInitFailed;
+        // 2. Per-window DirectComposition Target(HWND) -> Visual(SwapChain)
+        self.dcomp_target = dev.dcomp_device.createTargetForHwnd(hwnd, true) orelse return error.DCompInitFailed;
+        self.dcomp_visual = dev.dcomp_device.createVisual() orelse return error.DCompInitFailed;
         _ = self.dcomp_visual.?.setContent(self.swapchain.?);
         _ = self.dcomp_target.?.setRoot(self.dcomp_visual.?);
-        _ = self.dcomp_device.?.commit();
+        _ = dev.dcomp_device.commit();
 
-        // 4. Direct2D 1.1 Factory -> Device -> DeviceContext
-        self.d2d_factory = d2d.createFactory1() orelse return error.D2DInitFailed;
-        self.d2d_device = self.d2d_factory.?.createDevice(self.dxgi_device.?) orelse return error.D2DInitFailed;
-        self.dc = self.d2d_device.?.createDeviceContext() orelse return error.D2DInitFailed;
-
+        // 3. Per-window Direct2D 1.1 DeviceContext
+        self.dc = dev.d2d_device.createDeviceContext() orelse return error.D2DInitFailed;
         self.solid_brush = self.dc.?.createSolidColorBrush(.{ .r = 1, .g = 1, .b = 1, .a = 1 }) orelse return error.D2DInitFailed;
         const stroke_props: d2d.D2D1_STROKE_STYLE_PROPERTIES = .{};
-        self.round_stroke = self.d2d_factory.?.createStrokeStyle(&stroke_props);
-
-        // 5. DirectWrite Factory
-        self.dwrite_factory = dwrite.createFactory() orelse return error.DWriteInitFailed;
+        self.round_stroke = dev.d2d_factory.createStrokeStyle(&stroke_props);
 
         try self.bindBackBuffer();
         return self;
@@ -269,16 +242,22 @@ pub const Renderer = struct {
         com.safeRelease(&self.round_stroke);
         com.safeRelease(&self.solid_brush);
         com.safeRelease(&self.dc);
-        com.safeRelease(&self.d2d_device);
-        com.safeRelease(&self.d2d_factory);
-        com.safeRelease(&self.dwrite_factory);
         com.safeRelease(&self.dcomp_visual);
         com.safeRelease(&self.dcomp_target);
-        com.safeRelease(&self.dcomp_device);
         com.safeRelease(&self.swapchain);
-        com.safeRelease(&self.dxgi_device);
-        com.safeRelease(&self.d3d_ctx);
-        com.safeRelease(&self.d3d_device);
+
+        self.d2d_device = null;
+        self.d2d_factory = null;
+        self.dwrite_factory = null;
+        self.dcomp_device = null;
+        self.dxgi_device = null;
+        self.d3d_ctx = null;
+        self.d3d_device = null;
+
+        if (self.owned_gpu) |*g| {
+            g.deinit();
+            self.owned_gpu = null;
+        }
     }
 
     fn bindBackBuffer(self: *Renderer) !void {
@@ -538,6 +517,9 @@ pub const Renderer = struct {
         const dc = self.dc.?;
         const brush = self.solid_brush.?;
         const stroke = self.round_stroke;
+        var xform_stack: [16]Transform2D = undefined;
+        xform_stack[0] = Transform2D.identity;
+        var xform_depth: usize = 1;
 
         for (dl.cmds.items) |cmd| {
             switch (cmd) {
@@ -577,6 +559,15 @@ pub const Renderer = struct {
                         }
                     }
                 },
+                .radial_gradient => |c| {
+                    if (dc.createRadialGradientBrush(c.center.d2dPt(), c.rx, c.ry, c.inner.d2dColor(), c.outer.d2dColor())) |rb| {
+                        defer {
+                            var r_b: ?*d2d.ID2D1RadialGradientBrush = rb;
+                            com.safeRelease(&r_b);
+                        }
+                        dc.fillEllipse(.{ .point = c.center.d2dPt(), .radiusX = c.rx, .radiusY = c.ry }, rb.asBrush());
+                    }
+                },
                 .shadow => |c| {
                     const steps: usize = 7;
                     const base = c.rect.translate(.{ .x = 0, .y = c.offset_y });
@@ -602,6 +593,18 @@ pub const Renderer = struct {
                     brush.setColor(c.color.d2dColor());
                     dc.drawLine(c.a.d2dPt(), c.b.d2dPt(), brush.asBrush(), c.thickness, stroke);
                 },
+                .dashed_line => |c| {
+                    brush.setColor(c.color.d2dColor());
+                    const dashes = [_]f32{ c.dash / c.thickness, c.gap / c.thickness };
+                    const ds = self.d2d_factory.?.createDashedStrokeStyle(&dashes);
+                    defer {
+                        var d_s: ?*d2d.ID2D1StrokeStyle = ds;
+                        com.safeRelease(&d_s);
+                    }
+                    dc.drawLine(c.a.d2dPt(), c.b.d2dPt(), brush.asBrush(), c.thickness, ds orelse stroke);
+                },
+                .bezier_cubic => |c| self.drawCubicBezier(c.p0, c.c1, c.c2, c.p1, c.color, c.thickness),
+                .bezier_quad => |c| self.drawQuadBezier(c.p0, c.c, c.p1, c.color, c.thickness),
                 .arc => |c| {
                     self.drawArcGeometry(c.center, c.radius, c.a0, c.a1, c.color, c.thickness);
                 },
@@ -622,10 +625,83 @@ pub const Renderer = struct {
                     self.drawTextCmd(c.pos, c.max_w, c.color, c.style, str);
                 },
                 .image => |c| self.drawImageCmd(c.rect, c.id, c.rounding, c.opacity),
+                .image_uv => |c| {
+                    if (self.images.getPtr(c.id)) |e| {
+                        dc.drawBitmapSubrect(e.bitmap, c.rect.d2dRect(), c.src.d2dRect(), c.opacity);
+                    }
+                },
                 .push_clip => |r| dc.pushAxisAlignedClip(r.d2dRect()),
                 .pop_clip => dc.popAxisAlignedClip(),
+                .push_transform => |t| {
+                    if (xform_depth < xform_stack.len) {
+                        const next = xform_stack[xform_depth - 1].mul(t);
+                        xform_stack[xform_depth] = next;
+                        xform_depth += 1;
+                        dc.setTransform(next.toD2d());
+                    }
+                },
+                .pop_transform => {
+                    if (xform_depth > 1) {
+                        xform_depth -= 1;
+                        dc.setTransform(xform_stack[xform_depth - 1].toD2d());
+                    }
+                },
+                .push_layer => |c| {
+                    var mask_geom: ?*d2d.ID2D1RoundedRectangleGeometry = null;
+                    if (c.rounding > 0.1) {
+                        mask_geom = self.d2d_factory.?.createRoundedRectangleGeometry(c.bounds.d2dRounded(c.rounding));
+                    }
+                    defer com.safeRelease(&mask_geom);
+                    const lp: d2d.D2D1_LAYER_PARAMETERS = .{
+                        .contentBounds = c.bounds.d2dRect(),
+                        .geometricMask = if (mask_geom) |mg| mg.asGeometry() else null,
+                        .opacity = c.opacity,
+                    };
+                    dc.pushLayer(&lp);
+                },
+                .pop_layer => dc.popLayer(),
             }
         }
+    }
+
+    fn drawCubicBezier(self: *Renderer, p0: Vec2, c1: Vec2, c2: Vec2, p1: Vec2, col: Color, thickness: f32) void {
+        const geom = self.d2d_factory.?.createPathGeometry() orelse return;
+        defer {
+            var g: ?*d2d.ID2D1PathGeometry = geom;
+            com.safeRelease(&g);
+        }
+        const sink = geom.open() orelse return;
+        defer {
+            var s: ?*d2d.ID2D1GeometrySink = sink;
+            com.safeRelease(&s);
+        }
+        sink.beginFigure(p0.d2dPt(), d2d.D2D1_FIGURE_BEGIN_HOLLOW);
+        const seg: d2d.D2D1_BEZIER_SEGMENT = .{ .point1 = c1.d2dPt(), .point2 = c2.d2dPt(), .point3 = p1.d2dPt() };
+        sink.addBezier(&seg);
+        sink.endFigure(d2d.D2D1_FIGURE_END_OPEN);
+        _ = sink.close();
+        self.solid_brush.?.setColor(col.d2dColor());
+        self.dc.?.drawGeometry(geom, self.solid_brush.?.asBrush(), thickness, self.round_stroke);
+    }
+
+    fn drawQuadBezier(self: *Renderer, p0: Vec2, ctrl: Vec2, p1: Vec2, col: Color, thickness: f32) void {
+        const geom = self.d2d_factory.?.createPathGeometry() orelse return;
+        defer {
+            var g: ?*d2d.ID2D1PathGeometry = geom;
+            com.safeRelease(&g);
+        }
+        const sink = geom.open() orelse return;
+        defer {
+            var s: ?*d2d.ID2D1GeometrySink = sink;
+            com.safeRelease(&s);
+        }
+        sink.beginFigure(p0.d2dPt(), d2d.D2D1_FIGURE_BEGIN_HOLLOW);
+        const seg: d2d.D2D1_QUADRATIC_BEZIER_SEGMENT = .{ .point1 = ctrl.d2dPt(), .point2 = p1.d2dPt() };
+        sink.addQuadraticBezier(&seg);
+        sink.endFigure(d2d.D2D1_FIGURE_END_OPEN);
+        _ = sink.close();
+        self.solid_brush.?.setColor(col.d2dColor());
+        self.dc.?.drawGeometry(geom, self.solid_brush.?.asBrush(), thickness, self.round_stroke);
     }
 
     fn drawImageCmd(self: *Renderer, r: Rect, id: u32, rounding: f32, opacity: f32) void {

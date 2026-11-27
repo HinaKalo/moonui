@@ -4,10 +4,51 @@
 const std = @import("std");
 const math = @import("math.zig");
 const Color = @import("color.zig").Color;
+const d2d = @import("win32/d2d1.zig");
 
 pub const Vec2 = math.Vec2;
 pub const Rect = math.Rect;
 pub const v2 = math.v2;
+
+pub const Transform2D = struct {
+    m11: f32 = 1,
+    m12: f32 = 0,
+    m21: f32 = 0,
+    m22: f32 = 1,
+    dx: f32 = 0,
+    dy: f32 = 0,
+
+    pub const identity: Transform2D = .{};
+
+    pub fn translate(x: f32, y: f32) Transform2D {
+        return .{ .dx = x, .dy = y };
+    }
+
+    pub fn scale(sx: f32, sy: f32) Transform2D {
+        return .{ .m11 = sx, .m22 = sy };
+    }
+
+    pub fn rotate(rad: f32) Transform2D {
+        const c = @cos(rad);
+        const s = @sin(rad);
+        return .{ .m11 = c, .m12 = s, .m21 = -s, .m22 = c };
+    }
+
+    pub fn mul(a: Transform2D, b: Transform2D) Transform2D {
+        return .{
+            .m11 = a.m11 * b.m11 + a.m12 * b.m21,
+            .m12 = a.m11 * b.m12 + a.m12 * b.m22,
+            .m21 = a.m21 * b.m11 + a.m22 * b.m21,
+            .m22 = a.m21 * b.m12 + a.m22 * b.m22,
+            .dx = a.dx * b.m11 + a.dy * b.m21 + b.dx,
+            .dy = a.dx * b.m12 + a.dy * b.m22 + b.dy,
+        };
+    }
+
+    pub fn toD2d(self: Transform2D) d2d.D2D1_MATRIX_3X2_F {
+        return .{ .m11 = self.m11, .m12 = self.m12, .m21 = self.m21, .m22 = self.m22, .dx = self.dx, .dy = self.dy };
+    }
+};
 
 pub const TextWeight = enum(u8) {
     regular = 0,
@@ -27,10 +68,14 @@ pub const DrawCmd = union(enum) {
     rect_filled: struct { rect: Rect, color: Color, rounding: f32 },
     rect_stroke: struct { rect: Rect, color: Color, rounding: f32, thickness: f32 },
     gradient_rect: struct { rect: Rect, from: Color, to: Color, rounding: f32, horizontal: bool },
+    radial_gradient: struct { center: Vec2, rx: f32, ry: f32, inner: Color, outer: Color },
     shadow: struct { rect: Rect, rounding: f32, color: Color, blur: f32, offset_y: f32 },
     circle_filled: struct { center: Vec2, radius: f32, color: Color },
     circle_stroke: struct { center: Vec2, radius: f32, color: Color, thickness: f32 },
     line: struct { a: Vec2, b: Vec2, color: Color, thickness: f32 },
+    dashed_line: struct { a: Vec2, b: Vec2, color: Color, thickness: f32, dash: f32, gap: f32 },
+    bezier_cubic: struct { p0: Vec2, c1: Vec2, c2: Vec2, p1: Vec2, color: Color, thickness: f32 },
+    bezier_quad: struct { p0: Vec2, c: Vec2, p1: Vec2, color: Color, thickness: f32 },
     arc: struct { center: Vec2, radius: f32, a0: f32, a1: f32, color: Color, thickness: f32 },
     polyline: struct { start: u32, count: u32, closed: bool, color: Color, thickness: f32 },
     polygon_filled: struct { start: u32, count: u32, color: Color },
@@ -38,8 +83,13 @@ pub const DrawCmd = union(enum) {
     text: struct { pos: Vec2, max_w: f32, color: Color, style: TextStyle, start: u32, len: u32 },
     /// A bitmap from `Renderer.createImage`, stretched to `rect`.
     image: struct { rect: Rect, id: u32, rounding: f32, opacity: f32 },
+    image_uv: struct { rect: Rect, src: Rect, id: u32, rounding: f32, opacity: f32 },
     push_clip: Rect,
     pop_clip: void,
+    push_transform: Transform2D,
+    pop_transform: void,
+    push_layer: struct { bounds: Rect, rounding: f32, opacity: f32 },
+    pop_layer: void,
 };
 
 pub const DrawList = struct {
@@ -198,11 +248,62 @@ pub const DrawList = struct {
         self.pushCmd(.{ .image = .{ .rect = r, .id = id, .rounding = rounding, .opacity = @min(a, 1.0) } });
     }
 
+    pub fn imageUv(self: *DrawList, r: Rect, src_px: Rect, id: u32, rounding: f32, opacity: f32) void {
+        const a = opacity * self.alpha;
+        if (id == 0 or a <= 0.001 or r.w() <= 0 or r.h() <= 0) return;
+        self.pushCmd(.{ .image_uv = .{ .rect = r, .src = src_px, .id = id, .rounding = rounding, .opacity = @min(a, 1.0) } });
+    }
+
+    pub fn radialGradient(self: *DrawList, center: Vec2, rx: f32, ry: f32, inner: Color, outer: Color) void {
+        if (rx <= 0 or ry <= 0) return;
+        self.pushCmd(.{ .radial_gradient = .{
+            .center = center,
+            .rx = rx,
+            .ry = ry,
+            .inner = self.applyAlpha(inner),
+            .outer = self.applyAlpha(outer),
+        } });
+    }
+
+    pub fn dashedLine(self: *DrawList, a: Vec2, b: Vec2, col: Color, thickness: f32, dash: f32, gap: f32) void {
+        const c = self.applyAlpha(col);
+        if (c.a <= 0.001 or thickness <= 0) return;
+        self.pushCmd(.{ .dashed_line = .{ .a = a, .b = b, .color = c, .thickness = thickness, .dash = @max(dash, 0.5), .gap = @max(gap, 0.5) } });
+    }
+
+    pub fn bezierCubic(self: *DrawList, p0: Vec2, c1: Vec2, c2: Vec2, p1: Vec2, col: Color, thickness: f32) void {
+        const c = self.applyAlpha(col);
+        if (c.a <= 0.001 or thickness <= 0) return;
+        self.pushCmd(.{ .bezier_cubic = .{ .p0 = p0, .c1 = c1, .c2 = c2, .p1 = p1, .color = c, .thickness = thickness } });
+    }
+
+    pub fn bezierQuad(self: *DrawList, p0: Vec2, ctrl: Vec2, p1: Vec2, col: Color, thickness: f32) void {
+        const c = self.applyAlpha(col);
+        if (c.a <= 0.001 or thickness <= 0) return;
+        self.pushCmd(.{ .bezier_quad = .{ .p0 = p0, .c = ctrl, .p1 = p1, .color = c, .thickness = thickness } });
+    }
+
     pub fn pushClip(self: *DrawList, r: Rect) void {
         self.pushCmd(.{ .push_clip = r });
     }
 
     pub fn popClip(self: *DrawList) void {
         self.pushCmd(.pop_clip);
+    }
+
+    pub fn pushTransform(self: *DrawList, t: Transform2D) void {
+        self.pushCmd(.{ .push_transform = t });
+    }
+
+    pub fn popTransform(self: *DrawList) void {
+        self.pushCmd(.pop_transform);
+    }
+
+    pub fn pushLayer(self: *DrawList, bounds: Rect, rounding: f32, opacity: f32) void {
+        self.pushCmd(.{ .push_layer = .{ .bounds = bounds, .rounding = rounding, .opacity = std.math.clamp(opacity * self.alpha, 0, 1) } });
+    }
+
+    pub fn popLayer(self: *DrawList) void {
+        self.pushCmd(.pop_layer);
     }
 };

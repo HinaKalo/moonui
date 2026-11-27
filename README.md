@@ -1,15 +1,9 @@
-# MoonUI
+# MoonUI 2.0
 
-An immediate-mode native Windows UI library written in pure Zig.
-It renders through Win32, Direct3D 11, DXGI, DirectComposition, Direct2D 1.1 and DirectWrite.
-There is no Dear ImGui and no C or C++ code. When nothing is animating, the loop sleeps in `MsgWaitForMultipleObjectsEx` and uses about 0% CPU.
+A heavyweight, zero-dependency, native Windows desktop application framework written in pure Zig.
+It renders through Win32, Direct3D 11, DXGI, DirectComposition, Direct2D 1.1, DirectWrite, and WIC — with zero Dear ImGui and zero C/C++ dependencies. When idle, the message loop sleeps in `MsgWaitForMultipleObjectsEx` at ~0% CPU.
 
 ![Overview page of the component gallery](docs/screenshots/overview-midnight.png)
-
-| | |
-| --- | --- |
-| ![Components, Daylight theme](docs/screenshots/components-daylight.png) | ![Forms, Ember theme](docs/screenshots/forms-ember.png) |
-| ![Theming, Aurora theme](docs/screenshots/theming-aurora.png) | ![Chat demo](docs/screenshots/chat-midnight.png) |
 
 ## Requirements
 
@@ -21,75 +15,77 @@ There is no Dear ImGui and no C or C++ code. When nothing is animating, the loop
 ```powershell
 git clone https://github.com/HinaKalo/moonui
 cd moonui
-zig build run                                   # five-page component gallery
-zig build run -- --page components --theme 1    # pages: overview components forms theming performance, themes 0..3
+zig build studio                                # Flagship MoonUI Studio (Workbench + DataGrid + CodeEditor + Charts + Inspector)
+zig build run                                   # Five-page component gallery
 zig build chat                                  # IM demo
-zig build test
+zig build test                                  # Run all unit tests
 ```
 
-### Start a new app
+### Start a new app (5 Templates)
 
 ```powershell
-zig build new -- ..\my-app --name my-app
+zig build new -- ..\my-app --name my-app --template workbench
+# Templates: minimal | declarative | workbench | dashboard | utility
 cd ..\my-app
 zig build run
 ```
 
-The generated project depends on this checkout through a relative path, so it builds offline.
+## Dual Programming Paradigms
 
-### Add to an existing project
-
-```powershell
-zig fetch --save=moonui git+https://github.com/HinaKalo/moonui
-```
-
-```zig
-// build.zig
-const moonui = b.dependency("moonui", .{ .target = target, .optimize = optimize });
-exe.root_module.addImport("moonui", moonui.module("moonui"));
-```
-
-The module links the Windows system libraries it needs.
-
-## Example
+MoonUI 2.0 supports both **Immediate-Mode** (`ui.button(...)`, 100% backward compatible) and a **Declarative / Retained Widget Tree** (`el.*`, `BoxConstraints`, `Signal(T)`, event bubbling, `FocusManager` Tab navigation, and `DragDropManager`):
 
 ```zig
 const ui = @import("moonui");
+const el = ui.el;
 
-const State = struct { count: u32 = 0, dark: bool = true };
+const State = struct {
+    count: ui.Signal(u32) = ui.Signal(u32).init(0),
+    fn onClick(raw: ?*anyopaque) void {
+        const s: *State = @ptrCast(@alignCast(raw.?));
+        s.count.set(s.count.get() + 1);
+    }
+};
 
 pub fn main() !void {
     var state: State = .{};
-    try ui.run(.{ .title = "Counter", .width = 960, .height = 640 }, &state, frame);
+    try ui.runApp(.{
+        .title = "My Native App",
+        .backdrop = .mica,
+        .theme = ui.fluent_dark,
+    }, &state, build);
 }
 
-fn frame(s: *State) void {
-    ui.beginMain(.{ .max_width = 720 });
-    defer ui.endMain();
-
-    ui.pageHeader("Counter", null);
-    ui.beginCard("card", .{});
-    if (ui.button("Click me", .{ .variant = .primary, .icon = .sparkles })) s.count += 1;
-    ui.text(ui.fmt("Clicked {d} times", .{s.count}), .{ .ink = .muted });
-    if (ui.toggle("Dark mode", &s.dark))
-        ui.setTheme(if (s.dark) ui.themes.midnight else ui.themes.daylight);
-    _ = ui.endCard();
+fn build(cx: *ui.retained.BuildContext, s: *State) ui.retained.Node {
+    return el.center(&.{
+        el.card(.{ .padding = 24 }, &.{
+            el.column(.{ .gap = 12, .cross_align = .center }, &.{
+                el.text(cx.fmt("Count: {d}", .{s.count.get()}), .{ .size = 22, .weight = .bold }),
+                el.button("Increment", .{ .variant = .primary, .ctx = s, .on_click = State.onClick }),
+            }),
+        }),
+    });
 }
 ```
 
-`frame` runs once per rendered frame. Widgets draw immediately and return what happened: `button` returns true on the click frame, `toggle` returns true when the value changed. Your state lives in your own struct.
+## What's included in MoonUI 2.0
 
-## What's included
-
-- **Layout**: sidebar with navigation, scrolling main area, cards, equal-width grids, rows, groups, independent scroll areas with stick-to-bottom.
-- **Controls**: buttons (six variants, three sizes, icons, loading), icon buttons, toggles, checkboxes, radio groups, sliders, segmented controls, tabs, selects, single-line and growing multi-line text editors, badges, avatars, progress bars, spinners, sparklines, stats, tooltips, menus and context menus, modal dialogs, in-app toasts.
-- **Text**: DirectWrite layouts cached across frames, CJK fallback (`font_locale = "zh-cn"` selects Microsoft YaHei), ellipsis truncation, IME candidate window that follows the caret, selection and clipboard shortcuts.
-- **Themes**: four presets (Midnight, Daylight, Ember, Aurora); accent, corner radius and motion can be changed at runtime.
-- **Icons**: 58 vector icons drawn with Direct2D.
-- **Chat widgets**: conversation rows, grouped message bubbles with quotes and delivery status, composer, time dividers.
-- **Images**: WIC decode (EXIF-aware, scaled to fit) and encode, Direct2D bitmaps, files dropped from Explorer, clipboard images.
-- **Desktop shell**: single instance with argument forwarding, notification-area icon with a menu, taskbar flashing and overlay badges, URL protocol registration, Windows toast notifications for unpackaged apps through WinRT.
-- **Testing**: `AppOptions.capture_path` renders headless and writes a BMP; set `MOONUI_TRACE=<file>` to log input events (text content is never written).
+- **Multi-Window & Win11 Native Chrome**: Shared `GraphicsDevice` across arbitrary OS windows (`openWindow`, `WindowKind`, modal/tool/popup), frameless custom titlebars with native **Win11 Snap Layouts**, **Mica / Mica Alt / Acrylic** backdrops, per-monitor DPI scaling, multi-monitor enumeration, system dark-mode/accent synchronization, and process-private font loading.
+- **Declarative Retained UI Layer (`moonui.retained` / `moonui.el`)**: `Signal(T)`, `BoxConstraints` single-pass solvers (`Flex`, `Wrap`, `Stack`, `SplitPane`, `ScrollView`, `VirtualList`), `Capture -> Target -> Bubble` event propagation, `FocusManager` (`Tab`/`Shift+Tab` + focus traps), internal `DragDropManager`, `StyleStack`, `Density` modes, and JSON theme serialization.
+- **Windows OS Integration Suite (`moonui.os.*`)**:
+  - `os.dialog`: COM `IFileOpenDialog`/`IFileSaveDialog` (`openFile`, `openFiles`, `pickFolder`, `saveFile`) & `TaskDialogIndirect`/`MessageBoxW`.
+  - `os.fs`: `KnownFolder` paths, `revealInExplorer`, Recycle Bin (`moveToRecycleBin`), file associations, directory listing.
+  - `os.watcher`: Background recursive `ReadDirectoryChangesW` with automatic UI wakeups.
+  - `os.hotkey`: Global system hotkeys (`RegisterHotKey`) & real-time clipboard listener.
+  - `os.system`: Startup-at-login, typed Registry API, `ITaskbarList3` progress bar, power status, sleep prevention, idle time, system audio.
+  - `os.config`: Atomic JSON settings store & monitor-safe window placement persistence.
+  - `os.async`: Background `WorkerPool`, `Channel(T)`, and `UiDispatcher`.
+- **Heavyweight Workbench & Enterprise Components (`moonui.components.*`)**:
+  - `TitleBar`, cascading `MenuBar`, `ToolBar`, `BreadcrumbBar`, `StatusBar`, 5-zone `Workbench`, draggable `TabWorkspace`.
+  - `CommandRegistry` + fuzzy `CommandPalette` (`Ctrl+K`), `UndoStack` / `TextUndoStack`.
+  - Virtualized 100k+ row `DataGrid`, hierarchical `TreeView`, syntax-highlighting `CodeEditor` (Zig/JSON/Markdown + `Ctrl+F`), streaming `MarkdownView`.
+  - `NumberInput`, HSV `ColorPicker`, Gregorian `Calendar`, `ComboBox`, `TagInput`, `PathPicker`, `Pagination`, `Stepper`, `Accordion`.
+  - Interactive `LineChart` / `AreaChart` / `BarChart` / `DonutChart`, zoom/pan 2D `Canvas`, `ImageViewer`, and **150+ vector icons**.
+- **Developer Tools (`moonui.devtools`)**: Built-in `F12` UI Inspector (docked or independent second OS window) with live RetainedTree node explorer, FPS/DrawCmd profiler, and Theme Lab.
 
 ## License
 

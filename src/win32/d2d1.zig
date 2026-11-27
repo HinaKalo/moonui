@@ -30,6 +30,11 @@ pub const D2D1_CAP_STYLE_FLAT: u32 = 0;
 pub const D2D1_CAP_STYLE_ROUND: u32 = 2;
 pub const D2D1_LINE_JOIN_ROUND: u32 = 2;
 pub const D2D1_DASH_STYLE_SOLID: u32 = 0;
+pub const D2D1_DASH_STYLE_DASH: u32 = 1;
+pub const D2D1_DASH_STYLE_DOT: u32 = 2;
+pub const D2D1_DASH_STYLE_CUSTOM: u32 = 5;
+
+pub const D2D1_LAYER_OPTIONS_NONE: u32 = 0;
 
 pub const D2D1_GAMMA_2_2: u32 = 0;
 pub const D2D1_EXTEND_MODE_CLAMP: u32 = 0;
@@ -96,6 +101,34 @@ pub const D2D1_GRADIENT_STOP = extern struct {
 pub const D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES = extern struct {
     startPoint: D2D1_POINT_2F,
     endPoint: D2D1_POINT_2F,
+};
+
+pub const D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES = extern struct {
+    center: D2D1_POINT_2F,
+    gradientOriginOffset: D2D1_POINT_2F = .{ .x = 0, .y = 0 },
+    radiusX: f32,
+    radiusY: f32,
+};
+
+pub const D2D1_BEZIER_SEGMENT = extern struct {
+    point1: D2D1_POINT_2F,
+    point2: D2D1_POINT_2F,
+    point3: D2D1_POINT_2F,
+};
+
+pub const D2D1_QUADRATIC_BEZIER_SEGMENT = extern struct {
+    point1: D2D1_POINT_2F,
+    point2: D2D1_POINT_2F,
+};
+
+pub const D2D1_LAYER_PARAMETERS = extern struct {
+    contentBounds: D2D1_RECT_F,
+    geometricMask: ?*ID2D1Geometry = null,
+    maskAntialiasMode: u32 = D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    maskTransform: D2D1_MATRIX_3X2_F = .{},
+    opacity: f32 = 1.0,
+    opacityBrush: ?*ID2D1Brush = null,
+    layerOptions: u32 = D2D1_LAYER_OPTIONS_NONE,
 };
 
 pub const D2D1_ARC_SEGMENT = extern struct {
@@ -166,6 +199,26 @@ pub const ID2D1LinearGradientBrush = extern struct {
     }
 };
 
+pub const ID2D1RadialGradientBrush = extern struct {
+    vtbl: *const IUnknownVTable,
+
+    pub fn asBrush(self: *ID2D1RadialGradientBrush) *ID2D1Brush {
+        return @ptrCast(self);
+    }
+};
+
+pub const ID2D1Geometry = extern struct {
+    vtbl: *const IUnknownVTable,
+};
+
+pub const ID2D1RoundedRectangleGeometry = extern struct {
+    vtbl: *const IUnknownVTable,
+
+    pub fn asGeometry(self: *ID2D1RoundedRectangleGeometry) *ID2D1Geometry {
+        return @ptrCast(self);
+    }
+};
+
 pub const ID2D1SolidColorBrush = extern struct {
     vtbl: *const VTable,
 
@@ -206,8 +259,8 @@ pub const ID2D1GeometrySink = extern struct {
         Close: *const fn (*ID2D1GeometrySink) callconv(.winapi) HRESULT,
         // ID2D1GeometrySink (10..14)
         AddLine: *const fn (*ID2D1GeometrySink, D2D1_POINT_2F) callconv(.winapi) void,
-        AddBezier: *const anyopaque,
-        AddQuadraticBezier: *const anyopaque,
+        AddBezier: *const fn (*ID2D1GeometrySink, *const D2D1_BEZIER_SEGMENT) callconv(.winapi) void,
+        AddQuadraticBezier: *const fn (*ID2D1GeometrySink, *const D2D1_QUADRATIC_BEZIER_SEGMENT) callconv(.winapi) void,
         AddQuadraticBeziers: *const anyopaque,
         AddArc: *const fn (*ID2D1GeometrySink, *const D2D1_ARC_SEGMENT) callconv(.winapi) void,
     };
@@ -223,6 +276,12 @@ pub const ID2D1GeometrySink = extern struct {
     }
     pub fn addLines(self: *ID2D1GeometrySink, pts: []const D2D1_POINT_2F) void {
         if (pts.len > 0) self.vtbl.AddLines(self, pts.ptr, @intCast(pts.len));
+    }
+    pub fn addBezier(self: *ID2D1GeometrySink, seg: *const D2D1_BEZIER_SEGMENT) void {
+        self.vtbl.AddBezier(self, seg);
+    }
+    pub fn addQuadraticBezier(self: *ID2D1GeometrySink, seg: *const D2D1_QUADRATIC_BEZIER_SEGMENT) void {
+        self.vtbl.AddQuadraticBezier(self, seg);
     }
     pub fn addArc(self: *ID2D1GeometrySink, seg: *const D2D1_ARC_SEGMENT) void {
         self.vtbl.AddArc(self, seg);
@@ -268,7 +327,7 @@ pub const ID2D1DeviceContext = extern struct {
         CreateSolidColorBrush: *const fn (*ID2D1DeviceContext, *const D2D1_COLOR_F, ?*const anyopaque, *?*ID2D1SolidColorBrush) callconv(.winapi) HRESULT, // 8
         CreateGradientStopCollection: *const fn (*ID2D1DeviceContext, [*]const D2D1_GRADIENT_STOP, u32, u32, u32, *?*ID2D1GradientStopCollection) callconv(.winapi) HRESULT, // 9
         CreateLinearGradientBrush: *const fn (*ID2D1DeviceContext, *const D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, ?*const anyopaque, *ID2D1GradientStopCollection, *?*ID2D1LinearGradientBrush) callconv(.winapi) HRESULT, // 10
-        CreateRadialGradientBrush: *const anyopaque, // 11
+        CreateRadialGradientBrush: *const fn (*ID2D1DeviceContext, *const D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, ?*const anyopaque, *ID2D1GradientStopCollection, *?*ID2D1RadialGradientBrush) callconv(.winapi) HRESULT, // 11
         CreateCompatibleRenderTarget: *const anyopaque, // 12
         CreateLayer: *const anyopaque, // 13
         CreateMesh: *const anyopaque, // 14
@@ -297,8 +356,8 @@ pub const ID2D1DeviceContext = extern struct {
         GetTextRenderingParams: *const anyopaque, // 37
         SetTags: *const anyopaque, // 38
         GetTags: *const anyopaque, // 39
-        PushLayer: *const anyopaque, // 40
-        PopLayer: *const anyopaque, // 41
+        PushLayer: *const fn (*ID2D1DeviceContext, *const D2D1_LAYER_PARAMETERS, ?*anyopaque) callconv(.winapi) void, // 40
+        PopLayer: *const fn (*ID2D1DeviceContext) callconv(.winapi) void, // 41
         Flush: *const anyopaque, // 42
         SaveDrawingState: *const anyopaque, // 43
         RestoreDrawingState: *const anyopaque, // 44
@@ -340,6 +399,43 @@ pub const ID2D1DeviceContext = extern struct {
     /// Draws `bitmap` into `dest` with high-quality cubic filtering.
     pub fn drawBitmap(self: *ID2D1DeviceContext, bitmap: *ID2D1Bitmap, dest: D2D1_RECT_F, opacity: f32) void {
         self.vtbl.DrawBitmap1(self, bitmap, &dest, opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, null, null);
+    }
+
+    pub fn drawBitmapSubrect(self: *ID2D1DeviceContext, bitmap: *ID2D1Bitmap, dest: D2D1_RECT_F, src: D2D1_RECT_F, opacity: f32) void {
+        self.vtbl.DrawBitmap1(self, bitmap, &dest, opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src, null);
+    }
+
+    pub fn createRadialGradientBrush(
+        self: *ID2D1DeviceContext,
+        center: D2D1_POINT_2F,
+        rx: f32,
+        ry: f32,
+        inner: D2D1_COLOR_F,
+        outer: D2D1_COLOR_F,
+    ) ?*ID2D1RadialGradientBrush {
+        const stops = [_]D2D1_GRADIENT_STOP{
+            .{ .position = 0.0, .color = inner },
+            .{ .position = 1.0, .color = outer },
+        };
+        var coll: ?*ID2D1GradientStopCollection = null;
+        if (com.failed(self.vtbl.CreateGradientStopCollection(self, &stops, 2, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP, &coll))) {
+            return null;
+        }
+        defer com.safeRelease(&coll);
+        const props: D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES = .{ .center = center, .radiusX = rx, .radiusY = ry };
+        var brush: ?*ID2D1RadialGradientBrush = null;
+        if (com.succeeded(self.vtbl.CreateRadialGradientBrush(self, &props, null, coll.?, &brush))) {
+            return brush;
+        }
+        return null;
+    }
+
+    pub fn pushLayer(self: *ID2D1DeviceContext, params: *const D2D1_LAYER_PARAMETERS) void {
+        self.vtbl.PushLayer(self, params, null);
+    }
+
+    pub fn popLayer(self: *ID2D1DeviceContext) void {
+        self.vtbl.PopLayer(self);
     }
 
     pub fn createSolidColorBrush(self: *ID2D1DeviceContext, color: D2D1_COLOR_F) ?*ID2D1SolidColorBrush {
@@ -462,7 +558,9 @@ pub const ID2D1Factory1 = extern struct {
     pub const VTable = extern struct {
         base: IUnknownVTable,
         // ID2D1Factory (3..16)
-        _pre_path: [7]*const anyopaque, // 3..9
+        _fac_3_5: [3]*const anyopaque, // 3..5
+        CreateRoundedRectangleGeometry: *const fn (*ID2D1Factory1, *const D2D1_ROUNDED_RECT, *?*ID2D1RoundedRectangleGeometry) callconv(.winapi) HRESULT, // 6
+        _fac_7_9: [3]*const anyopaque, // 7..9
         CreatePathGeometry: *const fn (*ID2D1Factory1, *?*ID2D1PathGeometry) callconv(.winapi) HRESULT, // 10
         CreateStrokeStyle: *const fn (*ID2D1Factory1, *const D2D1_STROKE_STYLE_PROPERTIES, ?[*]const f32, u32, *?*ID2D1StrokeStyle) callconv(.winapi) HRESULT, // 11
         _post_stroke: [5]*const anyopaque, // 12..16
@@ -476,6 +574,12 @@ pub const ID2D1Factory1 = extern struct {
         return null;
     }
 
+    pub fn createRoundedRectangleGeometry(self: *ID2D1Factory1, rr: D2D1_ROUNDED_RECT) ?*ID2D1RoundedRectangleGeometry {
+        var out: ?*ID2D1RoundedRectangleGeometry = null;
+        if (com.succeeded(self.vtbl.CreateRoundedRectangleGeometry(self, &rr, &out))) return out;
+        return null;
+    }
+
     pub fn createPathGeometry(self: *ID2D1Factory1) ?*ID2D1PathGeometry {
         var out: ?*ID2D1PathGeometry = null;
         if (com.succeeded(self.vtbl.CreatePathGeometry(self, &out))) return out;
@@ -485,6 +589,13 @@ pub const ID2D1Factory1 = extern struct {
     pub fn createStrokeStyle(self: *ID2D1Factory1, props: *const D2D1_STROKE_STYLE_PROPERTIES) ?*ID2D1StrokeStyle {
         var out: ?*ID2D1StrokeStyle = null;
         if (com.succeeded(self.vtbl.CreateStrokeStyle(self, props, null, 0, &out))) return out;
+        return null;
+    }
+
+    pub fn createDashedStrokeStyle(self: *ID2D1Factory1, dashes: []const f32) ?*ID2D1StrokeStyle {
+        var props: D2D1_STROKE_STYLE_PROPERTIES = .{ .dashStyle = D2D1_DASH_STYLE_CUSTOM };
+        var out: ?*ID2D1StrokeStyle = null;
+        if (com.succeeded(self.vtbl.CreateStrokeStyle(self, &props, dashes.ptr, @intCast(dashes.len), &out))) return out;
         return null;
     }
 };

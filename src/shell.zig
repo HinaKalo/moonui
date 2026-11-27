@@ -105,6 +105,8 @@ var g_handlers: Handlers = .{};
 var g_class: [160]u16 = undefined;
 var g_menu: []const MenuItem = &.{};
 var g_taskbar_created: UINT = 0;
+pub var g_hotkey_hook: ?*const fn (u32) void = null;
+pub var g_clipboard_hook: ?*const fn () void = null;
 
 fn hostClassName(buf: []u16, key: []const u8) ?[:0]const u16 {
     var tmp: [160]u8 = undefined;
@@ -190,6 +192,16 @@ fn hostProc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) callconv(.winapi) LRE
                 WM_CONTEXTMENU => showMenu(hwnd, win32.getXParam(@bitCast(wp)), win32.getYParam(@bitCast(wp))),
                 else => {},
             }
+            return 0;
+        },
+        win32.WM_HOTKEY => {
+            if (g_hotkey_hook) |cb| cb(@truncate(wp));
+            app.wake();
+            return 0;
+        },
+        win32.WM_CLIPBOARDUPDATE => {
+            if (g_clipboard_hook) |cb| cb();
+            app.wake();
             return 0;
         },
         else => {
@@ -325,6 +337,43 @@ pub fn releaseTaskbar() void {
     if (g_taskbar) |tb| _ = tb.release();
     g_taskbar = null;
     g_overlay = null;
+}
+
+fn ensureTaskbar() ?*com.IUnknown {
+    if (g_taskbar == null) {
+        var out: ?*anyopaque = null;
+        if (com.failed(CoCreateInstance(&CLSID_TaskbarList, null, CLSCTX_INPROC_SERVER, &IID_ITaskbarList3, &out))) return null;
+        const tb: *com.IUnknown = @ptrCast(@alignCast(out.?));
+        const vt: [*]const ?*const anyopaque = @ptrCast(tb.vtbl);
+        const hr_init: *const fn (*com.IUnknown) callconv(.winapi) com.HRESULT = @ptrCast(vt[3].?);
+        if (com.failed(hr_init(tb))) {
+            _ = tb.release();
+            return null;
+        }
+        g_taskbar = tb;
+    }
+    return g_taskbar;
+}
+
+pub const TaskbarProgressState = enum(u32) {
+    none = 0, // TBPF_NOPROGRESS
+    indeterminate = 1, // TBPF_INDETERMINATE
+    normal = 2, // TBPF_NORMAL
+    err = 4, // TBPF_ERROR
+    paused = 8, // TBPF_PAUSED
+};
+
+/// Sets the Windows taskbar button progress state & value (requires visible window).
+pub fn setProgress(hwnd: HWND, state: TaskbarProgressState, completed: u64, total: u64) void {
+    const tb = ensureTaskbar() orelse return;
+    const vt: [*]const ?*const anyopaque = @ptrCast(tb.vtbl);
+    // ITaskbarList3::SetProgressValue (slot 9), SetProgressState (slot 10)
+    const set_state: *const fn (*com.IUnknown, HWND, u32) callconv(.winapi) com.HRESULT = @ptrCast(vt[10].?);
+    _ = set_state(tb, hwnd, @intFromEnum(state));
+    if (state != .none and state != .indeterminate and total > 0) {
+        const set_val: *const fn (*com.IUnknown, HWND, u64, u64) callconv(.winapi) com.HRESULT = @ptrCast(vt[9].?);
+        _ = set_val(tb, hwnd, completed, total);
+    }
 }
 
 // ------------------------------------------------------------ icons

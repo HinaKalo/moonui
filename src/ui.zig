@@ -21,14 +21,239 @@ pub const TextStyle = dl_mod.TextStyle;
 pub const TextWeight = dl_mod.TextWeight;
 pub const Renderer = renderer_mod.Renderer;
 
-pub const CursorKind = enum { arrow, hand, ibeam };
+pub const CursorKind = enum {
+    arrow,
+    hand,
+    ibeam,
+    resize_ns,
+    resize_ew,
+    resize_nwse,
+    resize_nesw,
+    move,
+    wait,
+    not_allowed,
+    crosshair,
+};
+
+pub const Key = enum(u8) {
+    none = 0,
+    a,
+    b,
+    c,
+    d,
+    e,
+    f,
+    g,
+    h,
+    i,
+    j,
+    k,
+    l,
+    m,
+    n,
+    o,
+    p,
+    q,
+    r,
+    s,
+    t,
+    u,
+    v,
+    w,
+    x,
+    y,
+    z,
+    d0,
+    d1,
+    d2,
+    d3,
+    d4,
+    d5,
+    d6,
+    d7,
+    d8,
+    d9,
+    f1,
+    f2,
+    f3,
+    f4,
+    f5,
+    f6,
+    f7,
+    f8,
+    f9,
+    f10,
+    f11,
+    f12,
+    left,
+    right,
+    up,
+    down,
+    backspace,
+    delete,
+    enter,
+    escape,
+    home,
+    end,
+    tab,
+    space,
+    insert,
+    page_up,
+    page_down,
+    minus,
+    equal,
+    lbracket,
+    rbracket,
+    backslash,
+    semicolon,
+    quote,
+    comma,
+    period,
+    slash,
+    grave,
+
+    pub fn fromVk(vk: u32) Key {
+        if (vk >= 'A' and vk <= 'Z') return @enumFromInt(@intFromEnum(Key.a) + (vk - 'A'));
+        if (vk >= '0' and vk <= '9') return @enumFromInt(@intFromEnum(Key.d0) + (vk - '0'));
+        if (vk >= win32.VK_F1 and vk <= win32.VK_F12) return @enumFromInt(@intFromEnum(Key.f1) + (vk - win32.VK_F1));
+        return switch (vk) {
+            win32.VK_LEFT => .left,
+            win32.VK_RIGHT => .right,
+            win32.VK_UP => .up,
+            win32.VK_DOWN => .down,
+            win32.VK_BACK => .backspace,
+            win32.VK_DELETE => .delete,
+            win32.VK_RETURN => .enter,
+            win32.VK_ESCAPE => .escape,
+            win32.VK_HOME => .home,
+            win32.VK_END => .end,
+            win32.VK_TAB => .tab,
+            win32.VK_SPACE => .space,
+            win32.VK_INSERT => .insert,
+            win32.VK_PRIOR => .page_up,
+            win32.VK_NEXT => .page_down,
+            win32.VK_OEM_MINUS => .minus,
+            win32.VK_OEM_PLUS => .equal,
+            win32.VK_OEM_4 => .lbracket,
+            win32.VK_OEM_6 => .rbracket,
+            win32.VK_OEM_5 => .backslash,
+            win32.VK_OEM_1 => .semicolon,
+            win32.VK_OEM_7 => .quote,
+            win32.VK_OEM_COMMA => .comma,
+            win32.VK_OEM_PERIOD => .period,
+            win32.VK_OEM_2 => .slash,
+            win32.VK_OEM_3 => .grave,
+            else => .none,
+        };
+    }
+
+    pub fn label(self: Key) []const u8 {
+        return switch (self) {
+            .none => "",
+            .a => "A",
+            .b => "B",
+            .c => "C",
+            .d => "D",
+            .e => "E",
+            .f => "F",
+            .g => "G",
+            .h => "H",
+            .i => "I",
+            .j => "J",
+            .k => "K",
+            .l => "L",
+            .m => "M",
+            .n => "N",
+            .o => "O",
+            .p => "P",
+            .q => "Q",
+            .r => "R",
+            .s => "S",
+            .t => "T",
+            .u => "U",
+            .v => "V",
+            .w => "W",
+            .x => "X",
+            .y => "Y",
+            .z => "Z",
+            .d0 => "0",
+            .d1 => "1",
+            .d2 => "2",
+            .d3 => "3",
+            .d4 => "4",
+            .d5 => "5",
+            .d6 => "6",
+            .d7 => "7",
+            .d8 => "8",
+            .d9 => "9",
+            .f1 => "F1",
+            .f2 => "F2",
+            .f3 => "F3",
+            .f4 => "F4",
+            .f5 => "F5",
+            .f6 => "F6",
+            .f7 => "F7",
+            .f8 => "F8",
+            .f9 => "F9",
+            .f10 => "F10",
+            .f11 => "F11",
+            .f12 => "F12",
+            .left => "Left",
+            .right => "Right",
+            .up => "Up",
+            .down => "Down",
+            .backspace => "Backspace",
+            .delete => "Del",
+            .enter => "Enter",
+            .escape => "Esc",
+            .home => "Home",
+            .end => "End",
+            .tab => "Tab",
+            .space => "Space",
+            .insert => "Ins",
+            .page_up => "PgUp",
+            .page_down => "PgDn",
+            .minus => "-",
+            .equal => "=",
+            .lbracket => "[",
+            .rbracket => "]",
+            .backslash => "\\",
+            .semicolon => ";",
+            .quote => "'",
+            .comma => ",",
+            .period => ".",
+            .slash => "/",
+            .grave => "`",
+        };
+    }
+};
+
+pub const Modifiers = packed struct(u8) {
+    ctrl: bool = false,
+    shift: bool = false,
+    alt: bool = false,
+    super: bool = false,
+    _pad: u4 = 0,
+};
 
 pub const InputState = struct {
     mouse_pos: Vec2 = v2(-1000, -1000),
+    mouse_prev_pos: Vec2 = v2(-1000, -1000),
+    mouse_delta: Vec2 = v2(0, 0),
     mouse_down: bool = false,
     mouse_pressed: bool = false,
     mouse_released: bool = false,
+    mouse_middle_down: bool = false,
+    mouse_middle_pressed: bool = false,
+    mouse_middle_released: bool = false,
+    mouse_right_down: bool = false,
+    mouse_right_pressed: bool = false,
+    mouse_right_released: bool = false,
+    mouse_x1_pressed: bool = false,
+    mouse_x2_pressed: bool = false,
+    mouse_double_clicked: bool = false,
     mouse_wheel: f32 = 0,
+    mouse_wheel_x: f32 = 0,
     key_left: bool = false,
     key_right: bool = false,
     key_up: bool = false,
@@ -44,15 +269,52 @@ pub const InputState = struct {
     key_page_down: bool = false,
     ctrl_down: bool = false,
     shift_down: bool = false,
+    alt_down: bool = false,
+    super_down: bool = false,
+    keys_down: [128]bool = @splat(false),
+    keys_pressed: [128]bool = @splat(false),
+    keys_released: [128]bool = @splat(false),
     /// Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+A this frame.
     shortcut_copy: bool = false,
     shortcut_cut: bool = false,
     shortcut_paste: bool = false,
     shortcut_select_all: bool = false,
-    mouse_right_pressed: bool = false,
-    mouse_double_clicked: bool = false,
     typed_buf: [512]u8 = undefined,
     typed_len: usize = 0,
+
+    pub fn isKeyDown(self: *const InputState, k: Key) bool {
+        return self.keys_down[@intFromEnum(k)];
+    }
+
+    pub fn isKeyPressed(self: *const InputState, k: Key) bool {
+        return self.keys_pressed[@intFromEnum(k)];
+    }
+
+    pub fn isKeyReleased(self: *const InputState, k: Key) bool {
+        return self.keys_released[@intFromEnum(k)];
+    }
+
+    pub fn shortcut(self: *const InputState, mods: Modifiers, k: Key) bool {
+        return self.isKeyPressed(k) and
+            self.ctrl_down == mods.ctrl and
+            self.shift_down == mods.shift and
+            self.alt_down == mods.alt and
+            self.super_down == mods.super;
+    }
+
+    pub fn pushKeyDown(self: *InputState, k: Key) void {
+        const idx = @intFromEnum(k);
+        if (idx == 0) return;
+        self.keys_down[idx] = true;
+        self.keys_pressed[idx] = true;
+    }
+
+    pub fn pushKeyUp(self: *InputState, k: Key) void {
+        const idx = @intFromEnum(k);
+        if (idx == 0) return;
+        self.keys_down[idx] = false;
+        self.keys_released[idx] = true;
+    }
 
     pub fn pushUtf8(self: *InputState, bytes: []const u8) void {
         if (self.typed_len + bytes.len <= self.typed_buf.len) {
@@ -65,10 +327,28 @@ pub const InputState = struct {
         return self.typed_buf[0..self.typed_len];
     }
 
+    pub fn beginFrame(self: *InputState) void {
+        if (self.mouse_prev_pos.x > -500 and self.mouse_pos.x > -500) {
+            self.mouse_delta = self.mouse_pos.sub(self.mouse_prev_pos);
+        } else {
+            self.mouse_delta = v2(0, 0);
+        }
+        self.mouse_prev_pos = self.mouse_pos;
+    }
+
     pub fn endFrame(self: *InputState) void {
         self.mouse_pressed = false;
         self.mouse_released = false;
+        self.mouse_middle_pressed = false;
+        self.mouse_middle_released = false;
+        self.mouse_right_pressed = false;
+        self.mouse_right_released = false;
+        self.mouse_x1_pressed = false;
+        self.mouse_x2_pressed = false;
+        self.mouse_double_clicked = false;
         self.mouse_wheel = 0;
+        self.mouse_wheel_x = 0;
+        self.mouse_delta = v2(0, 0);
         self.key_left = false;
         self.key_right = false;
         self.key_up = false;
@@ -82,12 +362,12 @@ pub const InputState = struct {
         self.key_tab = false;
         self.key_page_up = false;
         self.key_page_down = false;
+        @memset(&self.keys_pressed, false);
+        @memset(&self.keys_released, false);
         self.shortcut_copy = false;
         self.shortcut_cut = false;
         self.shortcut_paste = false;
         self.shortcut_select_all = false;
-        self.mouse_right_pressed = false;
-        self.mouse_double_clicked = false;
         self.typed_len = 0;
     }
 };
@@ -335,6 +615,7 @@ pub const UiContext = struct {
     }
 
     pub fn beginFrame(self: *UiContext, now: f64, dt: f32) void {
+        self.input.beginFrame();
         self.viewport = self.renderer.logicalSize();
         self.main_dl.clear();
         self.overlay_dl.clear();
