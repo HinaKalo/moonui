@@ -101,6 +101,8 @@ pub fn getText(gpa: std.mem.Allocator) ?[]u8 {
 
 /// Replaces the clipboard content with `text` (UTF-8). Returns false on failure.
 pub fn setText(text: []const u8) bool {
+    const app = @import("app.zig");
+    const hwnd = app.windowHwnd(app.currentWindowId()) orelse return false;
     if (!std.unicode.utf8ValidateSlice(text)) return false;
     const units = std.unicode.calcUtf16LeLen(text) catch return false;
     const mem = win32.GlobalAlloc(win32.GMEM_MOVEABLE, (units + 1) * 2) orelse return false;
@@ -114,13 +116,12 @@ pub fn setText(text: []const u8) bool {
         wide[n] = 0;
         _ = win32.GlobalUnlock(mem);
     }
-    if (win32.OpenClipboard(null) == 0) {
+    if (win32.OpenClipboard(hwnd) == 0) {
         _ = win32.GlobalFree(mem);
         return false;
     }
     defer _ = win32.CloseClipboard();
-    _ = win32.EmptyClipboard();
-    if (win32.SetClipboardData(win32.CF_UNICODETEXT, mem) == null) {
+    if (win32.EmptyClipboard() == 0 or win32.SetClipboardData(win32.CF_UNICODETEXT, mem) == null) {
         _ = win32.GlobalFree(mem);
         return false;
     }
