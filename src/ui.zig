@@ -701,6 +701,8 @@ pub const UiContext = struct {
         return h;
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn pushId(self: *UiContext, str: []const u8) void {
         if (self.id_depth < self.id_stack.len) {
             self.id_stack[self.id_depth] = self.hashId(str);
@@ -708,6 +710,8 @@ pub const UiContext = struct {
         }
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn pushIdInt(self: *UiContext, val: usize) void {
         if (self.id_depth < self.id_stack.len) {
             self.id_stack[self.id_depth] = self.hashInt(val);
@@ -715,6 +719,8 @@ pub const UiContext = struct {
         }
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn popId(self: *UiContext) void {
         if (self.id_depth > 0) self.id_depth -= 1;
     }
@@ -761,10 +767,14 @@ pub const UiContext = struct {
 
     // ---- Layout box management ----
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn box(self: *UiContext) *LayoutBox {
         return &self.box_stack[self.box_depth - 1];
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn pushBox(self: *UiContext, b: LayoutBox) void {
         if (self.box_depth < self.box_stack.len) {
             self.box_stack[self.box_depth] = b;
@@ -772,11 +782,15 @@ pub const UiContext = struct {
         }
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn popBox(self: *UiContext) LayoutBox {
         self.box_depth -= 1;
         return self.box_stack[self.box_depth];
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn availW(self: *UiContext) f32 {
         const b = self.box();
         if (b.same_line) {
@@ -786,6 +800,9 @@ pub const UiContext = struct {
     }
 
     /// Allocates a rect of size `sz` in the current layout box and advances cursor.
+    ///
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn allocRect(self: *UiContext, sz: Vec2) Rect {
         const b = self.box();
         var x = b.cursor_x;
@@ -808,12 +825,16 @@ pub const UiContext = struct {
         return r;
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn placeSameLine(self: *UiContext, gap: f32) void {
         const b = self.box();
         b.same_line = true;
         b.cursor_x = b.last_rect.max.x + gap;
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn alignRight(self: *UiContext, width: f32) void {
         const b = self.box();
         const right_x = b.origin_x + b.avail_w - width;
@@ -826,6 +847,8 @@ pub const UiContext = struct {
 
     // ---- Hit testing ----
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn canInteract(self: *const UiContext, r: Rect) bool {
         if (self.modal_active and !self.using_overlay) return false;
         if (self.open_popup_id != 0 and !self.using_overlay and self.popup_rect.contains(self.input.mouse_pos)) return false;
@@ -840,6 +863,8 @@ pub const UiContext = struct {
         focused: bool,
     };
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn buttonBehavior(self: *UiContext, id: u64, r: Rect, disabled: bool) HitResult {
         const hovered = !disabled and self.canInteract(r) and (self.active_id == 0 or self.active_id == id);
         if (hovered) {
@@ -887,6 +912,8 @@ pub const UiContext = struct {
         self.anim.markActive();
     }
 
+    /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+    /// Immediate-mode layout/ID plumbing; retained nodes handle this. See docs/immediate-mode-deprecation.md.
     pub fn setTooltip(self: *UiContext, text_str: []const u8) void {
         if (!self.last_hovered) return;
         var tp: TooltipPending = .{ .anchor = self.box().last_rect };

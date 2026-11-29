@@ -76,6 +76,8 @@ fn flattenVisible(nodes: []const TreeNode, depth: u16, st: *const TreeViewState,
     }
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn treeView(id_str: []const u8, rect: Rect, roots: []const TreeNode, st: *TreeViewState) TreeEvent {
     const u = ui.get();
     const p = &u.theme.palette;

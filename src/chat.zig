@@ -1,6 +1,8 @@
 //! Native Direct2D + DirectWrite IM / Chat components matching MoonWin's chat skin:
 //! conversation list rows, grouped message bubbles, reply quotes, time dividers,
 //! system notices, search box, and message composer.
+//!
+//! Deprecated: immediate-mode API. See docs/immediate-mode-deprecation.md.
 const std = @import("std");
 const ui = @import("ui.zig");
 const math = @import("math.zig");
@@ -29,6 +31,8 @@ pub const ConversationOptions = struct {
     avatar_image: u32 = 0,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn conversation(id_str: [:0]const u8, o: ConversationOptions) bool {
     const u = ui.get();
     const t = &u.theme;
@@ -88,6 +92,8 @@ pub fn conversation(id_str: [:0]const u8, o: ConversationOptions) bool {
     return hit.clicked;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn timeDivider(str: []const u8) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -99,6 +105,8 @@ pub fn timeDivider(str: []const u8) void {
     u.dl().text(v2(pill.min.x + 10, pill.min.y + 3), p.text_faint, str, style, 0);
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn systemNotice(str: []const u8) void {
     const u = ui.get();
     const style: TextStyle = .{ .size = u.theme.type.caption, .weight = .regular };
@@ -141,6 +149,8 @@ pub const MessageEvent = struct {
     bubble: Rect = .{ .min = v2(0, 0), .max = v2(0, 0) },
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn message(id_str: [:0]const u8, msg: Message, o: MessageOptions) MessageEvent {
     const u = ui.get();
     const t = &u.theme;
@@ -257,6 +267,8 @@ pub fn message(id_str: [:0]const u8, msg: Message, o: MessageOptions) MessageEve
     return ev;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn searchBox(id_str: [:0]const u8, buf: []u8, hint: [:0]const u8) bool {
     return widgets.textField(id_str, buf, .{
         .hint = hint,
@@ -283,6 +295,8 @@ pub const ComposerOptions = struct {
     disabled: bool = false,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn Composer(comptime capacity: usize) type {
     return struct {
         const Self = @This();
@@ -368,12 +382,18 @@ pub fn Composer(comptime capacity: usize) type {
 }
 
 /// Paints a name-initials avatar into `r` (no layout allocation).
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn avatarAt(r: Rect, name: []const u8, status: ?ui.Tone) void {
     drawAvatarAt(ui.get(), r, name, 0, status);
 }
 
 /// Paints an avatar picture (`ui.createImage` id) as a circle into `r`;
 /// `image == 0` falls back to the name's initial (still loading / none).
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn avatarImageAt(r: Rect, name: []const u8, image: u32, status: ?ui.Tone) void {
     drawAvatarAt(ui.get(), r, name, image, status);
 }

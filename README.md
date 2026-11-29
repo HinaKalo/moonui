@@ -26,13 +26,16 @@ zig build test                                  # Run all unit tests
 ```powershell
 zig build new -- ..\my-app --name my-app --template workbench
 # Templates: minimal | declarative | workbench | dashboard | utility
+# Only `declarative` uses the retained API; the others still use deprecated immediate mode.
 cd ..\my-app
 zig build run
 ```
 
-## Dual Programming Paradigms
+## Programming Model
 
-MoonUI 2.0 supports both **Immediate-Mode** (`ui.button(...)`, 100% backward compatible) and a **Declarative / Retained Widget Tree** (`el.*`, `BoxConstraints`, `Signal(T)`, event bubbling, `FocusManager` Tab navigation, and `DragDropManager`):
+Use the **Declarative / Retained Widget Tree** (`el.*`, `BoxConstraints`, `Signal(T)`, event bubbling, `FocusManager` Tab navigation, and `DragDropManager`).
+
+> **Immediate mode is deprecated.** `ui.run`, `ui.button(...)` and the rest of the immediate-mode API are not recommended for new code. They keep working for now and will be removed in a future release, leaving retained mode only. The retained layer does not cover every widget yet; see [the deprecation and migration notes](docs/immediate-mode-deprecation.md).
 
 ```zig
 const ui = @import("moonui");

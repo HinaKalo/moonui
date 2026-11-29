@@ -151,6 +151,9 @@ pub const PaletteState = struct {
 
 /// Renders the centered Command Palette overlay when `st.open == true`.
 /// Returns true if a command was executed this frame.
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn commandPalette(registry: *const CommandRegistry, st: *PaletteState) bool {
     if (!st.open) return false;
     const u = ui.get();

@@ -85,6 +85,8 @@ pub fn currentWindowId() WindowId {
     return window_mod.currentId();
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn openWindow(opts: WindowOptions, state_ptr: anytype, comptime frame_fn: fn (@TypeOf(state_ptr)) void) !WindowId {
     const wm = window_mod.activeManager() orelse return error.NoActiveApp;
     const Ptr = @TypeOf(state_ptr);
@@ -97,6 +99,8 @@ pub fn openWindow(opts: WindowOptions, state_ptr: anytype, comptime frame_fn: fn
     return wm.openWindow(opts, @ptrCast(@constCast(state_ptr)), Adapter.call);
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn openWindowEx(opts: WindowOptions, state_ptr: anytype, comptime frame_fn: fn (@TypeOf(state_ptr), WindowId) void) !WindowId {
     const wm = window_mod.activeManager() orelse return error.NoActiveApp;
     const Ptr = @TypeOf(state_ptr);
@@ -219,6 +223,8 @@ pub fn quit() void {
     win32.PostQuitMessage(0);
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `runApp` (`moonui.el`). See docs/immediate-mode-deprecation.md.
 pub fn run(opts: AppOptions, state_ptr: anytype, comptime frame_fn: fn (@TypeOf(state_ptr)) void) !void {
     trace.init();
     var gpa_inst: std.heap.DebugAllocator(.{}) = .init;

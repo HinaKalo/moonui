@@ -1,4 +1,6 @@
 //! Layout building blocks matching MoonWin's exact visual proportions and API.
+//!
+//! Deprecated: immediate-mode API. See docs/immediate-mode-deprecation.md.
 const std = @import("std");
 const ui = @import("ui.zig");
 const math = @import("math.zig");
@@ -34,6 +36,8 @@ pub const Gap = enum {
     }
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use the `gap` of `el.row`/`el.column`, or `el.sizedBox`. See docs/immediate-mode-deprecation.md.
 pub fn space(gap: Gap) void {
     const u = ui.get();
     const b = u.box();
@@ -42,16 +46,22 @@ pub fn space(gap: Gap) void {
     b.max_y = @max(b.max_y, b.cursor_y);
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.row`. See docs/immediate-mode-deprecation.md.
 pub fn sameLine(gap: Gap) void {
     ui.get().placeSameLine(gap.value());
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.spacer` inside `el.row`. See docs/immediate-mode-deprecation.md.
 pub fn alignRight(width: f32) void {
     ui.get().alignRight(width);
 }
 
 // ---- Horizontal Row ----
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.row`. See docs/immediate-mode-deprecation.md.
 pub fn beginRow(gap: Gap) void {
     const u = ui.get();
     u.row_gaps[u.row_depth] = gap.value();
@@ -59,11 +69,15 @@ pub fn beginRow(gap: Gap) void {
     beginGroup();
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.row`. See docs/immediate-mode-deprecation.md.
 pub fn next() void {
     const u = ui.get();
     u.placeSameLine(u.row_gaps[u.row_depth - 1]);
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.row`. See docs/immediate-mode-deprecation.md.
 pub fn endRow() void {
     const u = ui.get();
     u.row_depth -= 1;
@@ -72,6 +86,8 @@ pub fn endRow() void {
 
 // ---- Vertical Group (inline block inside a row or column) ----
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn beginGroup() void {
     const u = ui.get();
     const parent = u.box();
@@ -96,6 +112,8 @@ pub fn beginGroup() void {
     });
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn endGroup() void {
     const u = ui.get();
     const g = u.popBox();
@@ -108,6 +126,8 @@ pub fn endGroup() void {
 
 pub const CardOptions = ui.CardOptions;
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.card`. See docs/immediate-mode-deprecation.md.
 pub fn beginCard(id_str: [:0]const u8, o: CardOptions) void {
     const u = ui.get();
     const parent = u.box();
@@ -147,6 +167,8 @@ pub fn beginCard(id_str: [:0]const u8, o: CardOptions) void {
     });
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.card`. See docs/immediate-mode-deprecation.md.
 pub fn endCard() bool {
     const u = ui.get();
     const inner = u.popBox();
@@ -229,6 +251,8 @@ pub const GridOptions = struct {
     gap: Gap = .lg,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No grid node yet; compose `el.row` and `el.expanded`. See docs/immediate-mode-deprecation.md.
 pub fn beginGrid(id_str: [:0]const u8, columns: u32, o: GridOptions) bool {
     const u = ui.get();
     u.pushId(id_str);
@@ -250,6 +274,8 @@ pub fn beginGrid(id_str: [:0]const u8, columns: u32, o: GridOptions) bool {
     return true;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No grid node yet; compose `el.row` and `el.expanded`. See docs/immediate-mode-deprecation.md.
 pub fn gridNext() void {
     const u = ui.get();
     const g = &u.grid_stack[u.grid_depth - 1];
@@ -276,6 +302,8 @@ pub fn gridNext() void {
     });
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No grid node yet; compose `el.row` and `el.expanded`. See docs/immediate-mode-deprecation.md.
 pub fn endGrid() void {
     const u = ui.get();
     const g = &u.grid_stack[u.grid_depth - 1];
@@ -300,6 +328,8 @@ pub const SidebarOptions = struct {
     padding: f32 = 14,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No sidebar node yet; compose `el.row`/`el.splitH` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn beginSidebar(o: SidebarOptions) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -321,6 +351,8 @@ pub fn beginSidebar(o: SidebarOptions) void {
     });
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No sidebar node yet; compose `el.row`/`el.splitH` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn endSidebar() void {
     const u = ui.get();
     _ = u.popBox();
@@ -329,6 +361,8 @@ pub fn endSidebar() void {
     u.dl().line(v2(x, 0), v2(x, u.viewport.y), u.theme.palette.border, 1);
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No sidebar node yet; compose `el.row`/`el.splitH` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn sidebarFooter(height: f32) void {
     const u = ui.get();
     const b = u.box();
@@ -336,6 +370,8 @@ pub fn sidebarFooter(height: f32) void {
     if (target_y > b.cursor_y) b.cursor_y = target_y;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No sidebar node yet; compose `el.row`/`el.splitH` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn sidebarBrand(title: []const u8, subtitle: ?[]const u8, ic: Icon) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -359,6 +395,8 @@ pub fn sidebarBrand(title: []const u8, subtitle: ?[]const u8, ic: Icon) void {
     u.box().cursor_y += 14;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No sidebar node yet; compose `el.row`/`el.splitH` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn navSection(title: []const u8) void {
     const u = ui.get();
     u.box().cursor_y += 10;
@@ -374,6 +412,8 @@ pub const NavItemOptions = struct {
     tooltip: ?[:0]const u8 = null,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No sidebar node yet; compose `el.row`/`el.splitH` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn navItem(ic: Icon, lbl: [:0]const u8, active: bool, o: NavItemOptions) bool {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -418,6 +458,8 @@ pub const MainOptions = struct {
     max_width: ?f32 = null,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.scrollView` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn beginMain(o: MainOptions) void {
     const u = ui.get();
     const x0 = u.sidebar_w;
@@ -453,6 +495,8 @@ pub fn beginMain(o: MainOptions) void {
     });
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.scrollView` with `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn endMain() void {
     const u = ui.get();
     // Mouse wheel (nested scroll areas consumed theirs already).
@@ -496,6 +540,9 @@ pub const ScrollOptions = struct {
 
 /// Begins a scroll area filling `rect`. Content is laid out top-down inside
 /// it; call `endScroll` after. Returns the persistent state (y, max, ...).
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.scrollView`. See docs/immediate-mode-deprecation.md.
 pub fn beginScroll(id_str: []const u8, rect: Rect, o: ScrollOptions) *ui.ScrollState {
     const u = ui.get();
     const id = u.hashId(id_str);
@@ -544,6 +591,8 @@ pub fn beginScroll(id_str: []const u8, rect: Rect, o: ScrollOptions) *ui.ScrollS
     return st;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Use `el.scrollView`. See docs/immediate-mode-deprecation.md.
 pub fn endScroll() void {
     const u = ui.get();
     const b = u.popBox();
@@ -605,6 +654,9 @@ pub fn endScroll() void {
 }
 
 /// Scrolls the area `id_str` to the bottom at the end of the next frame.
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn scrollToBottom(id_str: []const u8) void {
     const u = ui.get();
     u.scrollState(u.hashId(id_str)).pending_bottom = true;
@@ -612,6 +664,9 @@ pub fn scrollToBottom(id_str: []const u8) void {
 
 /// Call right before older items are inserted above the visible ones: the
 /// view keeps its distance from the bottom instead of jumping.
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn keepScrollFromBottom(id_str: []const u8) void {
     const u = ui.get();
     const st = u.scrollState(u.hashId(id_str));
@@ -619,6 +674,8 @@ pub fn keepScrollFromBottom(id_str: []const u8) void {
     st.from_bottom = st.max - st.y;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Compose `el.text` inside `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn pageHeader(title: []const u8, subtitle: ?[]const u8) void {
     widgets.text(title, .{ .size = .display, .weight = .bold });
     if (subtitle) |s| {
@@ -627,6 +684,8 @@ pub fn pageHeader(title: []const u8, subtitle: ?[]const u8) void {
     }
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Compose `el.text` inside `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn section(title: []const u8, subtitle: ?[]const u8) void {
     const u = ui.get();
     u.box().cursor_y += 2;
@@ -638,11 +697,15 @@ pub fn section(title: []const u8, subtitle: ?[]const u8) void {
     u.box().cursor_y += 4;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Compose `el.text` inside `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn field(lbl: []const u8) void {
     widgets.text(lbl, .{ .size = .label, .weight = .medium, .ink = .muted });
     ui.get().box().cursor_y -= 4;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// Compose `el.text` inside `el.column`. See docs/immediate-mode-deprecation.md.
 pub fn fieldHint(hint: []const u8) void {
     ui.get().box().cursor_y -= 4;
     widgets.text(hint, .{ .size = .caption, .ink = .faint, .wrap = true });

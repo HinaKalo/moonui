@@ -88,6 +88,9 @@ pub fn parseBlocks(md: []const u8, out: []MdBlock) usize {
 }
 
 /// Renders Markdown inside the current layout box (call inside `beginScroll` or `beginMain`).
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn markdownView(id_str: []const u8, md: []const u8) void {
     const u = ui.get();
     const p = &u.theme.palette;

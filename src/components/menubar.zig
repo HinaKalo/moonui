@@ -37,6 +37,9 @@ pub const MenuBarState = struct {
 
 /// Draws a horizontal MenuBar inside `bar_rect` with multi-level cascading submenus.
 /// Returns the chosen `MenuEntry.id` (> 0) or null.
+///
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn menuBar(bar_rect: Rect, menus: []const TopMenu, state: *MenuBarState) ?u32 {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -213,6 +216,8 @@ pub const TitleBarResult = struct {
     search_clicked: bool = false,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn titleBar(opts: TitleBarOptions) TitleBarResult {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -303,6 +308,8 @@ pub const ToolBarItem = struct {
     separator: bool = false,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn toolBar(bar_rect: Rect, items: []const ToolBarItem) ?u32 {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -342,6 +349,8 @@ pub fn toolBar(bar_rect: Rect, items: []const ToolBarItem) ?u32 {
     return clicked;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn breadcrumbBar(rect: Rect, segments: []const []const u8) ?usize {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -372,6 +381,8 @@ pub const StatusSegment = struct {
     right_align: bool = false,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn statusBar(rect: Rect, segments: []const StatusSegment) void {
     const u = ui.get();
     const p = &u.theme.palette;

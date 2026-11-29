@@ -24,6 +24,8 @@ pub const NumberInputOptions = struct {
     width: f32 = 160,
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn numberInput(lbl: [:0]const u8, value: *f32, o: NumberInputOptions) bool {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -132,6 +134,8 @@ pub fn hsvToRgb(hsv: Hsv) Color {
     return Color.rgba(r + m, g + m, b + m, hsv.a);
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn colorPicker(id_str: [:0]const u8, col: *Color) bool {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -249,6 +253,8 @@ pub const Date = struct {
     }
 };
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn calendar(id_str: [:0]const u8, date: *Date) bool {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -328,6 +334,8 @@ pub fn calendar(id_str: [:0]const u8, date: *Date) bool {
 
 // ---- ComboBox, TagInput, PathPicker, Pagination, Stepper ----
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn comboBox(lbl: [:0]const u8, items: []const [:0]const u8, selected: *usize, filter_buf: []u8) bool {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -401,6 +409,8 @@ pub fn comboBox(lbl: [:0]const u8, items: []const [:0]const u8, selected: *usize
     return changed;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn tagInput(lbl: [:0]const u8, tags: *std.ArrayList([]const u8), gpa: std.mem.Allocator, input_buf: []u8) bool {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -448,6 +458,8 @@ pub fn tagInput(lbl: [:0]const u8, tags: *std.ArrayList([]const u8), gpa: std.me
     return changed;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn pathPicker(lbl: [:0]const u8, buf: []u8, pick_folder: bool) bool {
     const u = ui.get();
     const vis = ui.UiContext.visibleLabel(lbl);
@@ -477,6 +489,8 @@ pub fn pathPicker(lbl: [:0]const u8, buf: []u8, pick_folder: bool) bool {
     return changed;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn pagination(id_str: [:0]const u8, page: *usize, total_pages: usize) bool {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -524,6 +538,8 @@ pub fn pagination(id_str: [:0]const u8, page: *usize, total_pages: usize) bool {
     return changed;
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn stepper(steps: []const []const u8, current: usize) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -555,6 +571,8 @@ pub fn stepper(steps: []const []const u8, current: usize) void {
     }
 }
 
+/// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
+/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub fn accordion(title: [:0]const u8, open: *bool) bool {
     const u = ui.get();
     const p = &u.theme.palette;

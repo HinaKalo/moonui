@@ -465,4 +465,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     std.debug.print("Created MoonUI '{s}' ({s} template) at {s}\nRun:\n  cd {s}\n  zig build run\n", .{ app_name, @tagName(template), dir_path, dir_path });
+    if (template != .declarative) {
+        std.debug.print("Note: the {s} template uses the deprecated immediate-mode API. Prefer --template declarative.\n", .{@tagName(template)});
+    }
 }
