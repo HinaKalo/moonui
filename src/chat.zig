@@ -32,7 +32,7 @@ pub const ConversationOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.conversationRow`. See docs/immediate-mode-deprecation.md.
 pub fn conversation(id_str: [:0]const u8, o: ConversationOptions) bool {
     const u = ui.get();
     const t = &u.theme;
@@ -93,7 +93,7 @@ pub fn conversation(id_str: [:0]const u8, o: ConversationOptions) bool {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.timeDivider`. See docs/immediate-mode-deprecation.md.
 pub fn timeDivider(str: []const u8) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -106,7 +106,7 @@ pub fn timeDivider(str: []const u8) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.systemNotice`. See docs/immediate-mode-deprecation.md.
 pub fn systemNotice(str: []const u8) void {
     const u = ui.get();
     const style: TextStyle = .{ .size = u.theme.type.caption, .weight = .regular };
@@ -150,7 +150,7 @@ pub const MessageEvent = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.messageBubble`. See docs/immediate-mode-deprecation.md.
 pub fn message(id_str: [:0]const u8, msg: Message, o: MessageOptions) MessageEvent {
     const u = ui.get();
     const t = &u.theme;
@@ -268,7 +268,7 @@ pub fn message(id_str: [:0]const u8, msg: Message, o: MessageOptions) MessageEve
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.textField` with `.icon = .search`. See docs/immediate-mode-deprecation.md.
 pub fn searchBox(id_str: [:0]const u8, buf: []u8, hint: [:0]const u8) bool {
     return widgets.textField(id_str, buf, .{
         .hint = hint,
@@ -384,7 +384,7 @@ pub fn Composer(comptime capacity: usize) type {
 /// Paints a name-initials avatar into `r` (no layout allocation).
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.avatar`. See docs/immediate-mode-deprecation.md.
 pub fn avatarAt(r: Rect, name: []const u8, status: ?ui.Tone) void {
     drawAvatarAt(ui.get(), r, name, 0, status);
 }
@@ -393,7 +393,7 @@ pub fn avatarAt(r: Rect, name: []const u8, status: ?ui.Tone) void {
 /// `image == 0` falls back to the name's initial (still loading / none).
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.avatar` with `.image`. See docs/immediate-mode-deprecation.md.
 pub fn avatarImageAt(r: Rect, name: []const u8, image: u32, status: ?ui.Tone) void {
     drawAvatarAt(ui.get(), r, name, image, status);
 }

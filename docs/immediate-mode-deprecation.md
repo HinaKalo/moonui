@@ -5,7 +5,7 @@ MoonUI is moving to the retained / declarative API (`moonui.el`, `runApp`) as it
 ## Status
 
 - The immediate-mode API is **deprecated and not recommended for new code**.
-- It **still works and stays behaviorally compatible for now**. This step adds doc comments only.
+- It **still works and stays behaviorally compatible for now**. Deprecating it changed doc comments only.
 - It **will be removed** in a future release. No date or version is set; removal waits for the retained layer to cover the gaps listed below.
 - New widgets and features should be added to the retained layer.
 
@@ -51,24 +51,31 @@ Zig has no compiler warning for deprecated declarations, so nothing changes at b
 | `beginCard` / `endCard` | `el.card(.{}, &.{el.column(.{}, &.{ ... })})` |
 | `beginMain` / `beginScroll` | `el.scrollView(.{}, &.{el.column(.{}, &.{ ... })})` |
 | `space`, `alignRight` | `gap`, `el.sizedBox`, `el.spacer` |
+| `textField`, `textArea`, `searchBox` | `el.textField`, `el.textArea` |
+| `iconButton`, `segmented`, `sliderInt` | `el.iconButton`, `el.segmented`, `el.sliderInt` |
+| `avatar`, `spinner`, `qrCode`, `dividerText` | `el.avatar`, `el.spinner`, `el.qrCode`, `el.dividerText` |
+| `tooltip` | the `tooltip` option of the node |
+| `openMenu` / `beginMenu` / `menuItem` | `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator` |
+| `beginDialog` | `el.dialog` |
+| `chat.conversation`, `chat.message` | `el.conversationRow`, `el.messageBubble` |
+| `chat.timeDivider`, `chat.systemNotice` | `el.timeDivider`, `el.systemNotice` |
+| `scrollToBottom`, `keepScrollFromBottom` | `ui.retained.scrollToBottom`, `ui.retained.keepScrollFromBottom` |
+| custom drawing | `el.canvas` |
 | `ui.fmt` | `cx.fmt` |
 
-`el.card`, `el.padding`, `el.container`, `el.sizedBox` and `el.scrollView` lay out only their first child. Wrap several children in `el.column` or `el.row`.
+`el.card`, `el.padding`, `el.container`, `el.clickable`, `el.sizedBox`, `el.scrollView`, `el.dialog` and `el.popover` lay out only their first child. Wrap several children in `el.column` or `el.row`.
 
 ## Gaps to close before removal
 
 These have no complete retained replacement yet. Keep using the immediate API for them.
 
-- [ ] Text input: `textField`, `textArea`. A `text_field` node kind exists, but it has no `el` constructor and is not painted.
-- [ ] Keyboard events: `RetainedTree.dispatchKey` is never called by the frame loop, and `el` constructors cannot set `on_key`.
-- [ ] Selection controls: `radio`, `radioGroup`, `segmented`, `tabs`, `select`.
-- [ ] Buttons and display: `iconButton`, `link`, `kbd`, `avatar`, `spinner`, `progressIndeterminate`, `sparkline`, `stat`, `qrCode`, `dividerText`, integer slider, image node.
-- [ ] Overlays: menus, dialogs, tooltips.
-- [ ] Layout: grid, sidebar and navigation items, centered max-width page, programmatic scrolling (`scrollToBottom`, `keepScrollFromBottom`).
-- [ ] Chat components.
+- [ ] Selection controls: `radio`, `radioGroup`, `tabs`, `select`.
+- [ ] Display: `link`, `kbd`, `progressIndeterminate`, `sparkline`, `stat`.
+- [ ] Layout: grid, sidebar and navigation items.
+- [ ] Chat: a composer.
+- [ ] Keyboard events: they are dispatched, but `el` constructors have no `on_key` option (set `on_key` and `handler_ctx` on the returned `Node`).
 - [ ] Enterprise components (`moonui.components.*`) and the docked inspector.
 - [ ] Secondary windows: a retained counterpart to `openWindow`.
-- [ ] Custom widgets: a supported way to write one without `UiContext` layout plumbing.
 - [ ] Move `examples/gallery`, `examples/chat`, `examples/studio` and the `minimal`, `workbench`, `dashboard`, `utility` scaffold templates to the retained API.
 
 ## Removal notes

@@ -332,7 +332,7 @@ pub const IconButtonOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.iconButton`. See docs/immediate-mode-deprecation.md.
 pub fn iconButton(id_str: [:0]const u8, ic: Icon, o: IconButtonOptions) bool {
     const u = ui.get();
     const h = o.size.height();
@@ -601,7 +601,7 @@ pub fn slider(lbl: [:0]const u8, value: *f32, min: f32, max: f32, o: SliderOptio
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No integer slider in retained mode yet (`el.slider` is f32 only). See docs/immediate-mode-deprecation.md.
+/// Use `el.sliderInt`. See docs/immediate-mode-deprecation.md.
 pub fn sliderInt(lbl: [:0]const u8, value: *i32, min: i32, max: i32, o: SliderOptions) bool {
     var f: f32 = @floatFromInt(value.*);
     var oo = o;
@@ -828,7 +828,7 @@ fn maskText(out: []u8, s: []const u8) []const u8 {
 /// and IME placement. Returns true when edited (or on Enter with `submit_on_enter`).
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.textField`. See docs/immediate-mode-deprecation.md.
 pub fn textField(lbl: [:0]const u8, buf: []u8, o: InputOptions) bool {
     const u = ui.get();
     const t = &u.theme;
@@ -1005,7 +1005,7 @@ pub const TextAreaResult = struct {
 /// `max_lines` and scrolls beyond that. Used for chat composers.
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.textArea`. See docs/immediate-mode-deprecation.md.
 pub fn textArea(lbl: [:0]const u8, buf: []u8, o: TextAreaOptions) TextAreaResult {
     const u = ui.get();
     const t = &u.theme;
@@ -1161,7 +1161,7 @@ pub const SegmentedOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.segmented`. See docs/immediate-mode-deprecation.md.
 pub fn segmented(id_str: [:0]const u8, items: []const [:0]const u8, index: *usize, o: SegmentedOptions) bool {
     if (items.len == 0) return false;
     const u = ui.get();
@@ -1421,7 +1421,7 @@ pub const SpinnerOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.spinner`. See docs/immediate-mode-deprecation.md.
 pub fn spinner(o: SpinnerOptions) void {
     const u = ui.get();
     const r = u.allocRect(v2(o.size, o.size));
@@ -1455,7 +1455,7 @@ fn cachedQr(content: []const u8, ecc: qr_mod.Ecc) ?*const qr_mod.Qr {
 /// false (and draws nothing) when the text does not fit in a QR code.
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.qrCode`. See docs/immediate-mode-deprecation.md.
 pub fn qrCode(content: []const u8, o: QrOptions) bool {
     const u = ui.get();
     const q = cachedQr(content, o.ecc) orelse return false;
@@ -1499,7 +1499,7 @@ pub const AvatarOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.avatar`. See docs/immediate-mode-deprecation.md.
 pub fn avatar(name: []const u8, o: AvatarOptions) void {
     const u = ui.get();
     const s = o.size;
@@ -1563,7 +1563,7 @@ pub fn divider() void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dividerText`. See docs/immediate-mode-deprecation.md.
 pub fn dividerText(str: []const u8) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -1578,7 +1578,7 @@ pub fn dividerText(str: []const u8) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use the `tooltip` option of the `el` node. See docs/immediate-mode-deprecation.md.
 pub fn tooltip(str: [:0]const u8) void {
     ui.get().setTooltip(str);
 }
@@ -1655,7 +1655,7 @@ pub fn toast(tone: Tone, title: []const u8, o: ToastOptions) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn openMenu(id_str: [:0]const u8) void {
     const u = ui.get();
     u.open_popup_id = u.hashId(id_str);
@@ -1665,7 +1665,7 @@ pub fn openMenu(id_str: [:0]const u8) void {
 /// Opens the menu `id_str` below `anchor` (e.g. a 1x1 rect at the mouse for context menus).
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn openMenuAt(id_str: [:0]const u8, anchor: Rect) void {
     const u = ui.get();
     u.open_popup_id = u.hashId(id_str);
@@ -1674,14 +1674,14 @@ pub fn openMenuAt(id_str: [:0]const u8, anchor: Rect) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn isMenuOpen(id_str: [:0]const u8) bool {
     const u = ui.get();
     return u.open_popup_id == u.hashId(id_str);
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn closeMenu() void {
     ui.get().open_popup_id = 0;
 }
@@ -1693,7 +1693,7 @@ var menu_last_h: f32 = 0;
 const menu_w: f32 = 200;
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn beginMenu(id_str: [:0]const u8) bool {
     const u = ui.get();
     const id = u.hashId(id_str);
@@ -1721,7 +1721,7 @@ pub fn beginMenu(id_str: [:0]const u8) bool {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn menuLabel(title: []const u8) void {
     const u = ui.get();
     const style: TextStyle = .{ .size = u.theme.type.caption, .weight = .semibold };
@@ -1736,7 +1736,7 @@ pub const MenuItemOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn menuItem(lbl: [:0]const u8, o: MenuItemOptions) bool {
     const u = ui.get();
     const t = &u.theme;
@@ -1770,7 +1770,7 @@ pub fn menuItem(lbl: [:0]const u8, o: MenuItemOptions) bool {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn menuSeparator() void {
     const u = ui.get();
     const r = u.allocRect(v2(u.availW(), 8));
@@ -1778,7 +1778,7 @@ pub fn menuSeparator() void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub fn endMenu() void {
     const u = ui.get();
     const b = u.popBox();
@@ -1811,7 +1811,7 @@ var dialog_origin: Vec2 = v2(0, 0);
 var dialog_width: f32 = 420;
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub fn beginDialog(title: []const u8, open: *bool, o: DialogOptions) bool {
     if (!open.*) return false;
     const u = ui.get();
@@ -1850,20 +1850,20 @@ pub fn beginDialog(title: []const u8, open: *bool, o: DialogOptions) bool {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub fn beginDialogActions(width: f32) void {
     layout.alignRight(width);
     layout.beginRow(.sm);
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub fn endDialogActions() void {
     layout.endRow();
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub fn endDialog() void {
     const u = ui.get();
     const b = u.popBox();

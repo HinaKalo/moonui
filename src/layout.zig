@@ -656,7 +656,7 @@ pub fn endScroll() void {
 /// Scrolls the area `id_str` to the bottom at the end of the next frame.
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `retained.scrollToBottom`. See docs/immediate-mode-deprecation.md.
 pub fn scrollToBottom(id_str: []const u8) void {
     const u = ui.get();
     u.scrollState(u.hashId(id_str)).pending_bottom = true;
@@ -666,7 +666,7 @@ pub fn scrollToBottom(id_str: []const u8) void {
 /// view keeps its distance from the bottom instead of jumping.
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `retained.keepScrollFromBottom`. See docs/immediate-mode-deprecation.md.
 pub fn keepScrollFromBottom(id_str: []const u8) void {
     const u = ui.get();
     const st = u.scrollState(u.hashId(id_str));

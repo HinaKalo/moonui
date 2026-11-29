@@ -267,10 +267,10 @@ pub const beginScroll = layout.beginScroll;
 /// Use `el.scrollView`. See docs/immediate-mode-deprecation.md.
 pub const endScroll = layout.endScroll;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `retained.scrollToBottom`. See docs/immediate-mode-deprecation.md.
 pub const scrollToBottom = layout.scrollToBottom;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `retained.keepScrollFromBottom`. See docs/immediate-mode-deprecation.md.
 pub const keepScrollFromBottom = layout.keepScrollFromBottom;
 
 // Widgets
@@ -330,7 +330,7 @@ pub const icon = widgets.icon;
 /// Use `el.button`. See docs/immediate-mode-deprecation.md.
 pub const button = widgets.button;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.iconButton`. See docs/immediate-mode-deprecation.md.
 pub const iconButton = widgets.iconButton;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
 /// Use `el.toggle`. See docs/immediate-mode-deprecation.md.
@@ -348,18 +348,18 @@ pub const radioGroup = widgets.radioGroup;
 /// Use `el.slider` (it does not draw the label or value). See docs/immediate-mode-deprecation.md.
 pub const slider = widgets.slider;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No integer slider in retained mode yet (`el.slider` is f32 only). See docs/immediate-mode-deprecation.md.
+/// Use `el.sliderInt`. See docs/immediate-mode-deprecation.md.
 pub const sliderInt = widgets.sliderInt;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.textField`. See docs/immediate-mode-deprecation.md.
 pub const textField = widgets.textField;
 pub const TextAreaOptions = widgets.TextAreaOptions;
 pub const TextAreaResult = widgets.TextAreaResult;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.textArea`. See docs/immediate-mode-deprecation.md.
 pub const textArea = widgets.textArea;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.segmented`. See docs/immediate-mode-deprecation.md.
 pub const segmented = widgets.segmented;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
 /// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
@@ -377,22 +377,22 @@ pub const progress = widgets.progress;
 /// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
 pub const progressIndeterminate = widgets.progressIndeterminate;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.spinner`. See docs/immediate-mode-deprecation.md.
 pub const spinner = widgets.spinner;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.avatar`. See docs/immediate-mode-deprecation.md.
 pub const avatar = widgets.avatar;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.qrCode`. See docs/immediate-mode-deprecation.md.
 pub const qrCode = widgets.qrCode;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
 /// Use `el.divider`. See docs/immediate-mode-deprecation.md.
 pub const divider = widgets.divider;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dividerText`. See docs/immediate-mode-deprecation.md.
 pub const dividerText = widgets.dividerText;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use the `tooltip` option of the `el` node. See docs/immediate-mode-deprecation.md.
 pub const tooltip = widgets.tooltip;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
 /// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
@@ -402,46 +402,46 @@ pub const sparkline = widgets.sparkline;
 pub const stat = widgets.stat;
 pub const toast = widgets.toast;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const openMenu = widgets.openMenu;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const openMenuAt = widgets.openMenuAt;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const isMenuOpen = widgets.isMenuOpen;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const closeMenu = widgets.closeMenu;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const beginMenu = widgets.beginMenu;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const menuLabel = widgets.menuLabel;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const menuItem = widgets.menuItem;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const menuSeparator = widgets.menuSeparator;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.popover` with `el.menuItem`, `el.menuLabel`, `el.menuSeparator`. See docs/immediate-mode-deprecation.md.
 pub const endMenu = widgets.endMenu;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub const beginDialog = widgets.beginDialog;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub const beginDialogActions = widgets.beginDialogActions;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub const endDialogActions = widgets.endDialogActions;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dialog`. See docs/immediate-mode-deprecation.md.
 pub const endDialog = widgets.endDialog;
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.textField` with `.icon = .search`. See docs/immediate-mode-deprecation.md.
 pub const searchBox = chat.searchBox;
 
 test {
