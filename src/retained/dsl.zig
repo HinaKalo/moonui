@@ -1221,6 +1221,15 @@ pub fn mountRetained(
     tree.layoutAndPaint(rect);
 }
 
+/// Mounts a tree that owns its whole window.
+fn mountWindow(tree: *RetainedTree, state_ptr: anytype, comptime build_fn: fn (*BuildContext, @TypeOf(state_ptr)) Node) void {
+    const u = ui.get();
+    mountRetained(Rect.xywh(0, 0, u.viewport.x, u.viewport.y), tree, state_ptr, build_fn);
+    // A drop-down whose owner was not painted (scrolled away, page changed)
+    // would otherwise keep blocking the area it covered.
+    if (!u.popup_drawn) u.open_popup_id = 0;
+}
+
 /// Runs a full declarative Windows desktop application using `RetainedTree`.
 pub fn runApp(
     opts: app.AppOptions,
@@ -1233,8 +1242,7 @@ pub fn runApp(
         tree: RetainedTree,
 
         fn frame(self: *@This()) void {
-            const u = ui.get();
-            mountRetained(Rect.xywh(0, 0, u.viewport.x, u.viewport.y), &self.tree, self.user_state, build_fn);
+            mountWindow(&self.tree, self.user_state, build_fn);
         }
     };
     var gpa_inst: std.heap.DebugAllocator(.{}) = .init;
@@ -1265,8 +1273,7 @@ pub fn openWindow(
 
         fn frame(raw: ?*anyopaque, _: window_mod.WindowId) void {
             const self: *@This() = @ptrCast(@alignCast(raw.?));
-            const u = ui.get();
-            mountRetained(Rect.xywh(0, 0, u.viewport.x, u.viewport.y), &self.tree, self.user_state, build_fn);
+            mountWindow(&self.tree, self.user_state, build_fn);
         }
 
         fn destroy(raw: ?*anyopaque) void {
