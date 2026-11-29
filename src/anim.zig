@@ -81,6 +81,9 @@ pub const AnimStore = struct {
     }
 
     pub fn spring(self: *AnimStore, id: u64, salt: u32, target: f32, stiffness: f32) f32 {
+        // Reserve both entries up front: growing on the second insert would
+        // leave `pos_ptr` dangling.
+        self.values.ensureUnusedCapacity(2) catch unreachable;
         const pos_ptr = self.getOrPut(mixKey(id, salt), target);
         const vel_ptr = self.getOrPut(mixKey(id, salt +% 0x51ED), 0.0);
         if (!self.enabled) {
@@ -128,6 +131,17 @@ pub const ease = struct {
         return 1 + c3 * u * u * u + c1 * u * u;
     }
 };
+
+test "spring survives the map growing between its two entries" {
+    var store = AnimStore.init(std.testing.allocator);
+    defer store.deinit();
+    store.enabled = false;
+
+    var id: u64 = 0;
+    while (id < 2000) : (id += 1) {
+        try std.testing.expectEqual(@as(f32, 1), store.spring(id, 5, 1, 420));
+    }
+}
 
 test "easing endpoints" {
     try std.testing.expectApproxEqAbs(@as(f32, 0), ease.outCubic(0), 1e-6);
