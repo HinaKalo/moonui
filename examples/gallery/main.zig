@@ -1,10 +1,15 @@
-//! MoonWin Native Component Gallery (Direct2D 1.1 + DirectComposition + DirectWrite).
-//! Replicates every page, theme, and widget skin from moon-win-gui using pure native Win32 APIs.
+//! MoonWin Native Component Gallery (Direct2D 1.1 + DirectComposition + DirectWrite),
+//! built with the retained API (`ui.runApp` + `ui.el`).
 const std = @import("std");
 const mw = @import("moonui");
+const el = mw.el;
+const r = mw.retained;
+
+const Node = r.Node;
+const Cx = r.BuildContext;
+const Insets = r.EdgeInsets;
 
 const Page = enum { overview, components, forms, theming, performance };
-const Plan = enum { starter, pro, team };
 
 const State = struct {
     page: Page = .overview,
@@ -14,7 +19,7 @@ const State = struct {
     compact: bool = true,
     agree: bool = true,
     beta: bool = false,
-    plan: Plan = .pro,
+    plan: usize = 1,
     volume: f32 = 64,
     quality: i32 = 3,
     range_tab: usize = 1,
@@ -31,6 +36,8 @@ const State = struct {
     bio: mw.TextBuffer(256) = .init(""),
     // overlays
     dialog_open: bool = false,
+    menu_open: bool = false,
+    menu_anchor: mw.Rect = mw.Rect.xywh(0, 0, 0, 0),
     // theming
     theme_index: usize = 0,
     accent_index: usize = 0,
@@ -63,13 +70,14 @@ pub fn main(init: std.process.Init) !void {
             state.theme_index = @min(std.fmt.parseInt(usize, v, 10) catch 0, mw.themes.all.len - 1);
         }
     }
-    try mw.run(.{
+    try mw.runApp(.{
         .title = "MoonWin Native Gallery (Direct2D + DirectComposition + DirectWrite)",
         .width = 1320,
         .height = 860,
         .theme = mw.themes.all[state.theme_index].*,
         .capture_path = capture,
-    }, &state, frame);
+        .capture_frames = 8,
+    }, &state, build);
 }
 
 fn applyTheme(s: *State) void {
@@ -80,451 +88,564 @@ fn applyTheme(s: *State) void {
     mw.setTheme(t);
 }
 
-fn frame(s: *State) void {
-    sidebar(s);
-    mw.beginMain(.{ .max_width = 1080 });
-    defer mw.endMain();
-    switch (s.page) {
-        .overview => overview(s),
-        .components => components(s),
-        .forms => forms(s),
-        .theming => theming(s),
-        .performance => performance(s),
+// ---------------------------------------------------------------- callbacks
+
+/// Adapts `fn (*State) void` to a click handler.
+fn act(comptime f: fn (*State) void) r.tree.ClickHandler {
+    return struct {
+        fn call(raw: ?*anyopaque) void {
+            f(@ptrCast(@alignCast(raw.?)));
+        }
+    }.call;
+}
+
+fn countClick(s: *State) void {
+    s.clicks += 1;
+}
+fn openDialog(s: *State) void {
+    s.dialog_open = true;
+}
+fn closeDialog(s: *State) void {
+    s.dialog_open = false;
+}
+fn deleteProject(s: *State) void {
+    s.dialog_open = false;
+    mw.toast(.danger, "Project deleted", .{ .description = "moonwin-demo was removed." });
+}
+fn startLoading(s: *State) void {
+    s.loading = true;
+}
+fn stopLoading(s: *State) void {
+    s.loading = false;
+}
+fn openMenu(s: *State) void {
+    s.menu_anchor = r.nodeRect(r.key("more"));
+    s.menu_open = true;
+}
+fn closeMenu(s: *State) void {
+    s.menu_open = false;
+}
+fn menuRename(s: *State) void {
+    s.menu_open = false;
+    mw.toast(.info, "Rename", .{});
+}
+fn menuDuplicate(s: *State) void {
+    s.menu_open = false;
+    mw.toast(.info, "Duplicated", .{});
+}
+fn menuDelete(s: *State) void {
+    s.menu_open = false;
+    s.dialog_open = true;
+}
+fn upgradePlan(_: *State) void {
+    mw.toast(.accent, "Upgrade started", .{ .description = "We'll email you when your new quota is active." });
+}
+fn manage(s: *State) void {
+    s.page = .components;
+}
+fn openDocs(_: *State) void {
+    mw.toast(.info, "Docs", .{ .description = "Opening documentation..." });
+}
+fn saveProfile(s: *State) void {
+    if (s.email.slice().len == 0) {
+        mw.toast(.warning, "Email required", .{ .description = "Please enter an email address." });
+    } else {
+        var buf: [128]u8 = undefined;
+        const msg = std.fmt.bufPrint(&buf, "Updated {s}", .{s.name.slice()}) catch "Updated";
+        mw.toast(.success, "Profile saved", .{ .description = msg });
     }
-    confirmDialog(s);
+}
+fn resetProfile(s: *State) void {
+    s.name.set("Ada Lovelace");
+    s.email.clear();
+    s.password.clear();
+}
+fn submitSearch(s: *State) void {
+    var buf: [128]u8 = undefined;
+    const msg = std.fmt.bufPrint(&buf, "You searched for \"{s}\"", .{s.search.slice()}) catch "";
+    mw.toast(.info, "Search", .{ .description = msg });
+}
+fn showToast(_: *State) void {
+    mw.toast(.success, "Hello!", .{ .description = "Native Direct2D toast notification." });
+}
+
+fn onPlan(raw: ?*anyopaque, i: usize) void {
+    const s: *State = @ptrCast(@alignCast(raw.?));
+    s.plan = i;
+}
+fn onRange(raw: ?*anyopaque, i: usize) void {
+    const s: *State = @ptrCast(@alignCast(raw.?));
+    s.range_tab = i;
+}
+fn onView(raw: ?*anyopaque, i: usize) void {
+    const s: *State = @ptrCast(@alignCast(raw.?));
+    s.view_mode = i;
+}
+fn onPreset(raw: ?*anyopaque, i: usize) void {
+    const s: *State = @ptrCast(@alignCast(raw.?));
+    s.theme_index = i;
+    applyTheme(s);
+}
+fn onRadius(raw: ?*anyopaque, _: f32) void {
+    applyTheme(@ptrCast(@alignCast(raw.?)));
+}
+fn onMotion(raw: ?*anyopaque, _: bool) void {
+    applyTheme(@ptrCast(@alignCast(raw.?)));
+}
+
+const NavTarget = struct { state: *State, page: Page };
+fn onNav(raw: ?*anyopaque) void {
+    const t: *NavTarget = @ptrCast(@alignCast(raw.?));
+    t.state.page = t.page;
+}
+
+const Swatch = struct { state: *State, index: usize, color: mw.Color };
+fn drawSwatch(raw: ?*anyopaque, dl: *mw.drawlist.DrawList, cs: r.CanvasState) void {
+    const sw: *Swatch = @ptrCast(@alignCast(raw.?));
+    const center = cs.rect.center();
+    dl.circleFilled(center, 14, sw.color);
+    if (sw.state.accent_index == sw.index) {
+        dl.circleStroke(center, 17, sw.color, 2);
+        mw.icons.draw(dl, .check, center, 16, sw.color.contrastText());
+    }
+}
+fn onSwatch(raw: ?*anyopaque) void {
+    const sw: *Swatch = @ptrCast(@alignCast(raw.?));
+    sw.state.accent_index = sw.index;
+    applyTheme(sw.state);
+}
+
+const KpiTitle = struct { title: []const u8 };
+fn onKpi(raw: ?*anyopaque) void {
+    const k: *KpiTitle = @ptrCast(@alignCast(raw.?));
+    mw.toast(.info, k.title, .{ .description = "Opening detailed report..." });
+}
+
+// ---------------------------------------------------------------- building blocks
+
+fn faint(str: []const u8) Node {
+    return el.text(str, .{ .size = mw.currentTheme().type.caption, .color = mw.palette().text_faint });
+}
+
+fn label(str: []const u8) Node {
+    return el.text(str, .{ .size = mw.currentTheme().type.label, .weight = .medium, .muted = true });
+}
+
+fn hrow(cx: *Cx, gap: f32, items: []const Node) Node {
+    return el.row(.{ .gap = gap }, cx.children(items));
+}
+
+fn card(cx: *Cx, items: []const Node) Node {
+    return el.card(.{ .padding = 20 }, &.{el.column(.{ .gap = 10 }, cx.children(items))});
+}
+
+// ---------------------------------------------------------------- root
+
+fn build(cx: *Cx, s: *State) Node {
+    const page = switch (s.page) {
+        .overview => overview(cx, s),
+        .components => components(cx, s),
+        .forms => forms(cx, s),
+        .theming => theming(cx, s),
+        .performance => performance(cx, s),
+    };
+    const main_area = el.scrollView(.{ .key = r.key(@tagName(s.page)) }, &.{
+        el.alignBox(.top_center, &.{
+            el.constrainedBox(.{ .max_width = 1080 + 64 }, &.{
+                el.padding(Insets.all(32), &.{page}),
+            }),
+        }),
+    });
+    const shell = el.row(.{ .gap = 0, .cross_align = .stretch }, &.{
+        sidebar(cx, s),
+        el.expanded(1, &.{main_area}),
+    });
+
+    var layers: [3]Node = undefined;
+    var n: usize = 0;
+    layers[n] = shell;
+    n += 1;
+    if (s.menu_open) {
+        layers[n] = actionsMenu(s);
+        n += 1;
+    }
+    if (s.dialog_open) {
+        layers[n] = confirmDialog(s);
+        n += 1;
+    }
+    return el.stack(cx.children(layers[0..n]));
 }
 
 // ---------------------------------------------------------------- sidebar
 
-fn sidebar(s: *State) void {
-    mw.beginSidebar(.{});
-    defer mw.endSidebar();
-    mw.sidebarBrand("MoonWin", "Native Direct2D", .layers);
-    mw.navSection("Explore");
-    if (mw.navItem(.home, "Overview", s.page == .overview, .{})) s.page = .overview;
-    if (mw.navItem(.grid, "Components", s.page == .components, .{})) s.page = .components;
-    if (mw.navItem(.edit, "Forms", s.page == .forms, .{ .count = 3 })) s.page = .forms;
-    mw.navSection("System");
-    if (mw.navItem(.palette, "Theming", s.page == .theming, .{})) s.page = .theming;
-    if (mw.navItem(.activity, "Performance", s.page == .performance, .{})) s.page = .performance;
+fn navEntry(cx: *Cx, s: *State, ic: mw.Icon, title: []const u8, page: Page, count: u32) Node {
+    return el.navItem(ic, title, s.page == page, .{
+        .key = r.keyIdx("nav", @intFromEnum(page)),
+        .count = count,
+        .ctx = cx.create(NavTarget, .{ .state = s, .page = page }),
+        .on_click = onNav,
+    });
+}
 
-    mw.sidebarFooter(52);
-    mw.beginRow(.sm);
-    mw.avatar("Ada Lovelace", .{ .size = 36, .status = .success });
-    mw.next();
-    mw.beginGroup();
-    mw.text("Ada Lovelace", .{ .size = .label, .weight = .semibold });
-    mw.ui.get().box().cursor_y -= 6;
-    mw.text("ada@moonwin.dev", .{ .size = .caption, .ink = .faint });
-    mw.endGroup();
-    mw.endRow();
+fn sidebar(cx: *Cx, s: *State) Node {
+    return el.sidebar(.{}, &.{
+        el.brand("MoonWin", "Native Direct2D", .layers, .{}),
+        el.navSection("Explore", .{}),
+        navEntry(cx, s, .home, "Overview", .overview, 0),
+        navEntry(cx, s, .grid, "Components", .components, 0),
+        navEntry(cx, s, .edit, "Forms", .forms, 3),
+        el.navSection("System", .{}),
+        navEntry(cx, s, .palette, "Theming", .theming, 0),
+        navEntry(cx, s, .activity, "Performance", .performance, 0),
+        el.spacer(1),
+        el.row(.{ .gap = 8 }, &.{
+            el.avatar("Ada Lovelace", .{ .size = 36, .status = .success }),
+            el.column(.{ .gap = 0 }, &.{
+                el.text("Ada Lovelace", .{ .size = mw.currentTheme().type.label, .weight = .semibold }),
+                faint("ada@moonwin.dev"),
+            }),
+        }),
+    });
 }
 
 // ---------------------------------------------------------------- overview
 
-fn overview(s: *State) void {
-    mw.pageHeader("Overview", "A dashboard assembled from pure native Direct2D + DirectWrite primitives.");
-    mw.space(.lg);
+const trend_a = [_]f32{ 12, 18, 15, 22, 28, 24, 31, 35, 33, 41, 46, 52 };
+const trend_b = [_]f32{ 40, 38, 42, 37, 35, 39, 33, 30, 32, 28, 27, 25 };
+const trend_c = [_]f32{ 5, 9, 7, 12, 10, 14, 13, 17, 21, 19, 24, 27 };
 
-    const trend_a = [_]f32{ 12, 18, 15, 22, 28, 24, 31, 35, 33, 41, 46, 52 };
-    const trend_b = [_]f32{ 40, 38, 42, 37, 35, 39, 33, 30, 32, 28, 27, 25 };
-    const trend_c = [_]f32{ 5, 9, 7, 12, 10, 14, 13, 17, 21, 19, 24, 27 };
-
-    if (mw.beginGrid("kpis", 3, .{})) {
-        defer mw.endGrid();
-        mw.gridNext();
-        kpi("revenue", "Monthly revenue", "$48,210", 12.4, &trend_a, .accent);
-        mw.gridNext();
-        kpi("latency", "p95 latency", "182 ms", -8.1, &trend_b, .success);
-        mw.gridNext();
-        kpi("users", "Active users", "9,482", 4.7, &trend_c, .info);
-    }
-    mw.space(.md);
-
-    if (mw.beginGrid("panels", 2, .{})) {
-        defer mw.endGrid();
-        mw.gridNext();
-        mw.beginCard("activity", .{});
-        mw.section("Recent activity", "Latest events across your workspace");
-        mw.space(.xs);
-        activityRow("Grace Hopper", "deployed v2.4.0 to production", "2m", .success);
-        activityRow("Alan Turing", "opened a review on the parser", "18m", .info);
-        activityRow("Linus T.", "flagged a failing nightly build", "1h", .danger);
-        activityRow("Margaret H.", "updated the release checklist", "3h", .neutral);
-        _ = mw.endCard();
-
-        mw.gridNext();
-        mw.beginCard("storage", .{});
-        mw.section("Storage", "Usage by category");
-        mw.space(.xs);
-        usageRow("Media", "68.2 GB", 0.68, .accent);
-        usageRow("Documents", "21.4 GB", 0.21, .info);
-        usageRow("Backups", "44.9 GB", 0.45, .warning);
-        mw.space(.sm);
-        mw.beginRow(.sm);
-        if (mw.button("Upgrade plan", .{ .variant = .primary, .icon = .sparkles })) {
-            mw.toast(.accent, "Upgrade started", .{ .description = "We'll email you when your new quota is active." });
-        }
-        mw.next();
-        if (mw.button("Manage", .{ .variant = .ghost, .icon_right = .arrow_right })) s.page = .components;
-        mw.endRow();
-        _ = mw.endCard();
-    }
+fn overview(cx: *Cx, s: *State) Node {
+    return el.column(.{ .gap = 16 }, cx.children(&.{
+        el.pageHeader("Overview", "A dashboard assembled from pure native Direct2D + DirectWrite primitives."),
+        el.grid(.{ .columns = 3 }, &.{
+            kpi(cx, "Monthly revenue", "$48,210", 12.4, &trend_a, .accent),
+            kpi(cx, "p95 latency", "182 ms", -8.1, &trend_b, .success),
+            kpi(cx, "Active users", "9,482", 4.7, &trend_c, .info),
+        }),
+        el.grid(.{ .columns = 2 }, &.{
+            card(cx, &.{
+                el.section("Recent activity", "Latest events across your workspace"),
+                activityRow(cx, "Grace Hopper", "deployed v2.4.0 to production", "2m", .success),
+                activityRow(cx, "Alan Turing", "opened a review on the parser", "18m", .info),
+                activityRow(cx, "Linus T.", "flagged a failing nightly build", "1h", .danger),
+                activityRow(cx, "Margaret H.", "updated the release checklist", "3h", .neutral),
+            }),
+            card(cx, &.{
+                el.section("Storage", "Usage by category"),
+                usageRow(cx, "Media", "68.2 GB", 0.68, .accent),
+                usageRow(cx, "Documents", "21.4 GB", 0.21, .info),
+                usageRow(cx, "Backups", "44.9 GB", 0.45, .warning),
+                hrow(cx, 8, &.{
+                    el.button("Upgrade plan", .{ .variant = .primary, .icon = .sparkles, .ctx = s, .on_click = act(upgradePlan) }),
+                    el.button("Manage", .{ .variant = .ghost, .icon_right = .arrow_right, .ctx = s, .on_click = act(manage) }),
+                }),
+            }),
+        }),
+    }));
 }
 
-fn kpi(id: [:0]const u8, title: []const u8, value: []const u8, delta: f32, trend: []const f32, tone: mw.Tone) void {
-    mw.beginCard(id, .{ .hoverable = true });
-    mw.stat(title, value, delta);
-    mw.space(.sm);
-    mw.sparkline(trend, .{ .tone = tone, .height = 44 });
-    if (mw.endCard()) mw.toast(.info, title, .{ .description = "Opening detailed report..." });
+fn kpi(cx: *Cx, title: []const u8, value: []const u8, delta: f32, trend: []const f32, tone: mw.Tone) Node {
+    return el.card(.{
+        .key = r.key(title),
+        .padding = 20,
+        .ctx = cx.create(KpiTitle, .{ .title = title }),
+        .on_click = onKpi,
+    }, &.{el.column(.{ .gap = 10 }, &.{
+        el.stat(title, value, delta, .{}),
+        el.sparkline(trend, .{ .tone = tone, .height = 44 }),
+    })});
 }
 
-fn activityRow(who: []const u8, what: []const u8, when: []const u8, tone: mw.Tone) void {
-    mw.beginRow(.md);
-    mw.avatar(who, .{ .size = 32 });
-    mw.next();
-    mw.beginGroup();
-    mw.text(who, .{ .size = .label, .weight = .semibold });
-    mw.ui.get().box().cursor_y -= 6;
-    mw.text(what, .{ .size = .label, .ink = .muted });
-    mw.endGroup();
-    mw.endRow();
-    mw.sameLine(.sm);
-    mw.alignRight(56);
-    mw.badge(when, .{ .tone = tone, .dot = true });
-    mw.space(.xs);
+fn activityRow(cx: *Cx, who: []const u8, what: []const u8, when: []const u8, tone: mw.Tone) Node {
+    const size = mw.currentTheme().type.label;
+    return hrow(cx, 12, &.{
+        el.avatar(who, .{ .size = 32 }),
+        el.expanded(1, &.{el.column(.{ .gap = 0 }, &.{
+            el.text(who, .{ .size = size, .weight = .semibold }),
+            el.text(what, .{ .size = size, .muted = true }),
+        })}),
+        el.badgeEx(when, .{ .tone = tone, .dot = true }),
+    });
 }
 
-fn usageRow(name: []const u8, amount: []const u8, frac: f32, tone: mw.Tone) void {
-    mw.text(name, .{ .size = .label, .weight = .medium });
-    mw.sameLine(.sm);
-    mw.alignRight(56);
-    mw.text(amount, .{ .size = .label, .ink = .muted });
-    mw.progress(mw.fmt("usage-{s}", .{name}), frac, .{ .tone = tone });
-    mw.space(.xs);
+fn usageRow(cx: *Cx, name: []const u8, amount: []const u8, frac: f32, tone: mw.Tone) Node {
+    const size = mw.currentTheme().type.label;
+    return el.column(.{ .gap = 6 }, cx.children(&.{
+        el.row(.{}, &.{
+            el.text(name, .{ .size = size, .weight = .medium }),
+            el.spacer(1),
+            el.text(amount, .{ .size = size, .muted = true }),
+        }),
+        el.progressEx(frac, .{ .tone = tone }),
+    }));
 }
 
 // ---------------------------------------------------------------- components
 
-fn components(s: *State) void {
-    mw.pageHeader("Components", "Every control, every variant.");
-    mw.space(.lg);
+const icon_buttons = [_]mw.Icon{ .bell, .search, .settings, .heart, .star, .copy, .refresh, .external };
 
-    mw.beginCard("buttons", .{});
-    mw.section("Buttons", "Six variants, three sizes, icons, loading and disabled states.");
-    mw.beginRow(.sm);
-    if (mw.button("Primary", .{ .variant = .primary })) s.clicks += 1;
-    mw.next();
-    if (mw.button("Secondary", .{ .variant = .secondary })) s.clicks += 1;
-    mw.next();
-    if (mw.button("Outline", .{ .variant = .outline })) s.clicks += 1;
-    mw.next();
-    if (mw.button("Ghost", .{ .variant = .ghost })) s.clicks += 1;
-    mw.next();
-    if (mw.button("Soft", .{ .variant = .soft })) s.clicks += 1;
-    mw.next();
-    if (mw.button("Delete", .{ .variant = .danger, .icon = .trash })) s.dialog_open = true;
-    mw.endRow();
-    mw.space(.xs);
+fn components(cx: *Cx, s: *State) Node {
+    return el.column(.{ .gap = 16 }, cx.children(&.{
+        el.pageHeader("Components", "Every control, every variant."),
+        buttonsCard(cx, s),
+        el.grid(.{ .columns = 2 }, &.{
+            selectionCard(cx, s),
+            rangeCard(cx, s),
+        }),
+        navigationCard(cx, s),
+        displayCard(cx, s),
+    }));
+}
 
-    mw.beginRow(.sm);
-    _ = mw.button("Small", .{ .size = .sm, .variant = .outline });
-    mw.next();
-    _ = mw.button("Medium", .{ .size = .md, .variant = .outline });
-    mw.next();
-    _ = mw.button("Large", .{ .size = .lg, .variant = .outline, .icon = .download });
-    mw.next();
-    if (mw.button("Save changes", .{ .variant = .primary, .loading = s.loading, .icon = .check })) {
-        s.loading = true;
+fn variantButton(s: *State, title: []const u8, variant: mw.widgets.Variant) Node {
+    return el.button(title, .{ .variant = variant, .ctx = s, .on_click = act(countClick) });
+}
+
+fn buttonsCard(cx: *Cx, s: *State) Node {
+    var icons_row: [icon_buttons.len + 2]Node = undefined;
+    for (icon_buttons, 0..) |ic, i| {
+        icons_row[i] = el.iconButton(ic, .{ .key = r.keyIdx("ib", i), .tooltip = @tagName(ic) });
     }
-    mw.next();
-    if (s.loading) {
-        if (mw.button("Stop", .{ .variant = .ghost })) s.loading = false;
-    } else {
-        _ = mw.button("Disabled", .{ .disabled = true });
-    }
-    mw.endRow();
-    mw.space(.xs);
+    icons_row[icon_buttons.len] = el.iconButton(.bolt, .{ .key = r.key("ib-active"), .active = true, .tooltip = "Active state" });
+    icons_row[icon_buttons.len + 1] = el.iconButton(.more, .{
+        .key = r.key("more"),
+        .variant = .outline,
+        .tooltip = "Open menu",
+        .ctx = s,
+        .on_click = act(openMenu),
+    });
 
-    mw.beginRow(.xs);
-    inline for (.{ mw.Icon.bell, .search, .settings, .heart, .star, .copy, .refresh, .external }) |ic| {
-        _ = mw.iconButton("##ib" ++ @tagName(ic), ic, .{ .tooltip = @tagName(ic) });
-        mw.next();
-    }
-    _ = mw.iconButton("##ibactive", .bolt, .{ .active = true, .tooltip = "Active state" });
-    mw.next();
-    if (mw.iconButton("##more", .more, .{ .variant = .outline, .tooltip = "Open menu" })) mw.openMenu("demo-menu");
-    if (mw.beginMenu("demo-menu")) {
-        defer mw.endMenu();
-        mw.menuLabel("Actions");
-        if (mw.menuItem("Rename", .{ .icon = .edit, .shortcut = "F2" })) mw.toast(.info, "Rename", .{});
-        if (mw.menuItem("Duplicate", .{ .icon = .copy, .shortcut = "Ctrl+D" })) mw.toast(.info, "Duplicated", .{});
-        _ = mw.menuItem("Share", .{ .icon = .external });
-        mw.menuSeparator();
-        if (mw.menuItem("Delete", .{ .icon = .trash, .danger = true })) s.dialog_open = true;
-    }
-    mw.endRow();
-    mw.text(mw.fmt("Clicks: {d}", .{s.clicks}), .{ .size = .caption, .ink = .faint });
-    _ = mw.endCard();
-    mw.space(.md);
+    return card(cx, &.{
+        el.section("Buttons", "Six variants, three sizes, icons, loading and disabled states."),
+        hrow(cx, 8, &.{
+            variantButton(s, "Primary", .primary),
+            variantButton(s, "Secondary", .secondary),
+            variantButton(s, "Outline", .outline),
+            variantButton(s, "Ghost", .ghost),
+            variantButton(s, "Soft", .soft),
+            el.button("Delete", .{ .variant = .danger, .icon = .trash, .ctx = s, .on_click = act(openDialog) }),
+        }),
+        hrow(cx, 8, &.{
+            el.button("Small", .{ .size = .sm, .variant = .outline }),
+            el.button("Medium", .{ .size = .md, .variant = .outline }),
+            el.button("Large", .{ .size = .lg, .variant = .outline, .icon = .download }),
+            el.button("Save changes", .{ .variant = .primary, .loading = s.loading, .icon = .check, .ctx = s, .on_click = act(startLoading) }),
+            if (s.loading)
+                el.button("Stop", .{ .variant = .ghost, .ctx = s, .on_click = act(stopLoading) })
+            else
+                el.button("Disabled", .{ .disabled = true }),
+        }),
+        hrow(cx, 4, &icons_row),
+        faint(cx.fmt("Clicks: {d}", .{s.clicks})),
+    });
+}
 
-    if (mw.beginGrid("ctl", 2, .{})) {
-        defer mw.endGrid();
-        mw.gridNext();
-        mw.beginCard("toggles", .{});
-        mw.section("Selection", "Switches, checkboxes and radio groups.");
-        _ = mw.toggle("Push notifications", &s.notifications);
-        _ = mw.toggle("Autosave drafts", &s.autosave);
-        _ = mw.toggle("Compact mode", &s.compact);
-        mw.space(.xs);
-        _ = mw.checkbox("I agree to the terms", &s.agree);
-        _ = mw.checkbox("Join the beta channel", &s.beta);
-        mw.space(.xs);
-        _ = mw.radioGroup("plan", Plan, &s.plan, .{ .labels = &.{ "Starter", "Pro", "Team" }, .horizontal = true });
-        _ = mw.endCard();
+fn actionsMenu(s: *State) Node {
+    return el.popover(.{ .anchor = s.menu_anchor, .width = 200, .ctx = s, .on_close = act(closeMenu) }, &.{
+        el.column(.{ .gap = 2 }, &.{
+            el.menuLabel("Actions"),
+            el.menuItem("Rename", .{ .key = r.key("m-rename"), .icon = .edit, .shortcut = "F2", .ctx = s, .on_click = act(menuRename) }),
+            el.menuItem("Duplicate", .{ .key = r.key("m-dup"), .icon = .copy, .shortcut = "Ctrl+D", .ctx = s, .on_click = act(menuDuplicate) }),
+            el.menuItem("Share", .{ .key = r.key("m-share"), .icon = .external, .ctx = s, .on_click = act(closeMenu) }),
+            el.menuSeparator(),
+            el.menuItem("Delete", .{ .key = r.key("m-delete"), .icon = .trash, .danger = true, .ctx = s, .on_click = act(menuDelete) }),
+        }),
+    });
+}
 
-        mw.gridNext();
-        mw.beginCard("sliders", .{});
-        mw.section("Range", "Sliders with keyboard support (← →).");
-        _ = mw.slider("Volume", &s.volume, 0, 100, .{ .suffix = "%" });
-        mw.space(.xs);
-        _ = mw.sliderInt("Quality", &s.quality, 1, 5, .{});
-        mw.space(.xs);
-        _ = mw.slider("Progress", &s.progress, 0, 1, .{ .decimals = 2 });
-        mw.progress("p-demo", s.progress, .{});
-        mw.space(.xs);
-        mw.progressIndeterminate(.{ .tone = .info, .height = 4 });
-        _ = mw.endCard();
-    }
-    mw.space(.md);
+fn selectionCard(cx: *Cx, s: *State) Node {
+    return card(cx, &.{
+        el.section("Selection", "Switches, checkboxes and radio groups."),
+        el.toggle("Push notifications", &s.notifications, .{}),
+        el.toggle("Autosave drafts", &s.autosave, .{}),
+        el.toggle("Compact mode", &s.compact, .{}),
+        el.checkbox("I agree to the terms", &s.agree, .{}),
+        el.checkbox("Join the beta channel", &s.beta, .{}),
+        el.radioGroup(&.{ "Starter", "Pro", "Team" }, s.plan, .{ .horizontal = true, .ctx = s, .on_change = onPlan }),
+    });
+}
 
-    mw.beginCard("nav", .{});
-    mw.section("Navigation", "Segmented controls, tabs and selects.");
-    _ = mw.segmented("range", &.{ "Day", "Week", "Month", "Year" }, &s.range_tab, .{});
-    mw.sameLine(.lg);
-    _ = mw.segmented("view", &.{ "Grid", "List" }, &s.view_mode, .{ .size = .sm });
-    mw.space(.sm);
-    _ = mw.tabs("tabs", &.{ "General", "Members", "Billing", "Integrations" }, &s.tab);
-    mw.space(.sm);
-    mw.field("Region");
-    _ = mw.select("Region", &.{ "US East (Virginia)", "EU West (Frankfurt)", "Asia (Tokyo)", "Asia (Seoul)" }, &s.region, .{ .width = .{ .px = 280 } });
-    _ = mw.endCard();
-    mw.space(.md);
+fn rangeCard(cx: *Cx, s: *State) Node {
+    return card(cx, &.{
+        el.section("Range", "Sliders with keyboard support (← →)."),
+        el.slider("Volume", &s.volume, 0, 100, .{ .labeled = true, .suffix = "%" }),
+        el.sliderInt(&s.quality, 1, 5, .{ .label = "Quality" }),
+        el.slider("Progress", &s.progress, 0, 1, .{ .labeled = true, .decimals = 2 }),
+        el.progressEx(s.progress, .{}),
+        el.progressIndeterminate(.{ .tone = .info, .height = 4 }),
+    });
+}
 
-    mw.beginCard("display", .{});
-    mw.section("Display", "Badges, avatars, spinners, key caps, links and icons.");
-    mw.beginRow(.sm);
-    mw.badge("Neutral", .{});
-    mw.next();
-    mw.badge("Accent", .{ .tone = .accent });
-    mw.next();
-    mw.badge("Online", .{ .tone = .success, .dot = true });
-    mw.next();
-    mw.badge("Pending", .{ .tone = .warning });
-    mw.next();
-    mw.badge("Failed", .{ .tone = .danger, .solid = true });
-    mw.next();
-    mw.badge("Beta", .{ .tone = .info, .solid = true });
-    mw.endRow();
-    mw.space(.sm);
-    mw.beginRow(.sm);
-    mw.avatar("Grace Hopper", .{ .status = .success });
-    mw.next();
-    mw.avatar("Alan Turing", .{ .status = .warning });
-    mw.next();
-    mw.avatar("Katherine Johnson", .{});
-    mw.next();
-    mw.avatar("Edsger Dijkstra", .{ .size = 28 });
-    mw.next();
-    mw.spinner(.{});
-    mw.next();
-    mw.spinner(.{ .size = 16, .tone = .success });
-    mw.next();
-    mw.kbd("Ctrl");
-    mw.next();
-    mw.kbd("K");
-    mw.next();
-    if (mw.link("Read the docs")) mw.toast(.info, "Docs", .{ .description = "Opening documentation..." });
-    mw.endRow();
-    mw.space(.sm);
-    mw.dividerText("ICONS");
+fn navigationCard(cx: *Cx, s: *State) Node {
+    return card(cx, &.{
+        el.section("Navigation", "Segmented controls, tabs and selects."),
+        hrow(cx, 16, &.{
+            el.segmented(&.{ "Day", "Week", "Month", "Year" }, s.range_tab, .{ .width = 300, .ctx = s, .on_change = onRange }),
+            el.segmented(&.{ "Grid", "List" }, s.view_mode, .{ .size = .sm, .width = 120, .ctx = s, .on_change = onView }),
+        }),
+        el.tabs(&.{ "General", "Members", "Billing", "Integrations" }, &s.tab, .{}),
+        label("Region"),
+        el.select(&.{ "US East (Virginia)", "EU West (Frankfurt)", "Asia (Tokyo)", "Asia (Seoul)" }, &s.region, .{ .width = 280 }),
+    });
+}
+
+fn displayCard(cx: *Cx, s: *State) Node {
     const all = std.enums.values(mw.Icon);
-    for (all, 0..) |ic, i| {
-        if (i % 14 != 0) mw.sameLine(.md);
-        mw.icon(ic, .{ .size = 20, .ink = .muted });
-        mw.tooltip(mw.fmt("{s}", .{@tagName(ic)}));
+    const cells = cx.alloc().alloc(Node, all.len) catch return el.divider();
+    for (all, cells, 0..) |ic, *cell, i| {
+        cell.* = el.clickable(.{
+            .key = r.keyIdx("icon", i),
+            .rounding = 6,
+            .padding = Insets.all(4),
+            .cursor = .arrow,
+            .tooltip = @tagName(ic),
+        }, &.{el.icon(ic, 20, mw.palette().text_muted)});
     }
-    _ = mw.endCard();
+    return card(cx, &.{
+        el.section("Display", "Badges, avatars, spinners, key caps, links and icons."),
+        hrow(cx, 8, &.{
+            el.badge("Neutral", .neutral),
+            el.badge("Accent", .accent),
+            el.badgeEx("Online", .{ .tone = .success, .dot = true }),
+            el.badge("Pending", .warning),
+            el.badgeEx("Failed", .{ .tone = .danger, .solid = true }),
+            el.badgeEx("Beta", .{ .tone = .info, .solid = true }),
+        }),
+        hrow(cx, 8, &.{
+            el.avatar("Grace Hopper", .{ .status = .success }),
+            el.avatar("Alan Turing", .{ .status = .warning }),
+            el.avatar("Katherine Johnson", .{}),
+            el.avatar("Edsger Dijkstra", .{ .size = 28 }),
+            el.spinner(.{}),
+            el.spinner(.{ .size = 16, .tone = .success }),
+            el.kbd("Ctrl", .{}),
+            el.kbd("K", .{}),
+            el.link("Read the docs", .{ .ctx = s, .on_click = act(openDocs) }),
+        }),
+        el.dividerText("ICONS"),
+        el.wrap(.{ .spacing = 4, .run_spacing = 4 }, cells),
+    });
 }
 
 // ---------------------------------------------------------------- forms
 
-fn forms(s: *State) void {
-    mw.pageHeader("Forms", "Inputs with focus rings, icons and hints.");
-    mw.space(.lg);
-    if (mw.beginGrid("formgrid", 2, .{})) {
-        defer mw.endGrid();
-        mw.gridNext();
-        mw.beginCard("profile", .{});
-        mw.section("Profile", "This information is shown publicly.");
-        mw.field("Full name");
-        _ = mw.textField("name", &s.name.buf, .{ .icon = .user });
-        mw.field("Email");
-        _ = mw.textField("email", &s.email.buf, .{ .hint = "you@example.com", .icon = .mail });
-        mw.fieldHint("We'll never share your email.");
-        mw.field("Password");
-        _ = mw.textField("password", &s.password.buf, .{ .hint = "At least 12 characters", .icon = .lock, .password = true });
-        mw.space(.sm);
-        mw.beginRow(.sm);
-        if (mw.button("Save profile", .{ .variant = .primary })) {
-            if (s.email.slice().len == 0) {
-                mw.toast(.warning, "Email required", .{ .description = "Please enter an email address." });
-            } else {
-                mw.toast(.success, "Profile saved", .{ .description = mw.fmt("Updated {s}", .{s.name.slice()}) });
-            }
-        }
-        mw.next();
-        if (mw.button("Reset", .{ .variant = .ghost })) {
-            s.name.set("Ada Lovelace");
-            s.email.clear();
-            s.password.clear();
-        }
-        mw.endRow();
-        _ = mw.endCard();
-
-        mw.gridNext();
-        mw.beginCard("search", .{});
-        mw.section("Search", "Submit with Enter.");
-        if (mw.textField("##search", &s.search.buf, .{ .hint = "Search anything...", .icon = .search, .submit_on_enter = true })) {
-            mw.toast(.info, "Search", .{ .description = mw.fmt("You searched for \"{s}\"", .{s.search.slice()}) });
-        }
-        mw.space(.sm);
-        mw.field("Small / large sizes");
-        _ = mw.textField("##sm", &s.bio.buf, .{ .hint = "Small input", .size = .sm });
-        _ = mw.textField("##lg", &s.bio.buf, .{ .hint = "Large input (shares the buffer)", .size = .lg });
-        mw.space(.sm);
-        mw.field("中文输入 / CJK text");
-        mw.text("你好，世界 — 这是一段中文示例文本，由原生 DirectWrite 自动回退至微软雅黑矢量渲染。", .{ .wrap = true });
-        _ = mw.endCard();
-    }
+fn forms(cx: *Cx, s: *State) Node {
+    return el.column(.{ .gap = 16 }, cx.children(&.{
+        el.pageHeader("Forms", "Inputs with focus rings, icons and hints."),
+        el.grid(.{ .columns = 2 }, &.{
+            card(cx, &.{
+                el.section("Profile", "This information is shown publicly."),
+                label("Full name"),
+                el.textField(.{ .key = r.key("name"), .buf = &s.name.buf, .icon = .user }),
+                label("Email"),
+                el.textField(.{ .key = r.key("email"), .buf = &s.email.buf, .hint = "you@example.com", .icon = .mail }),
+                faint("We'll never share your email."),
+                label("Password"),
+                el.textField(.{ .key = r.key("password"), .buf = &s.password.buf, .hint = "At least 12 characters", .icon = .lock, .password = true }),
+                hrow(cx, 8, &.{
+                    el.button("Save profile", .{ .variant = .primary, .ctx = s, .on_click = act(saveProfile) }),
+                    el.button("Reset", .{ .variant = .ghost, .ctx = s, .on_click = act(resetProfile) }),
+                }),
+            }),
+            card(cx, &.{
+                el.section("Search", "Submit with Enter."),
+                el.textField(.{ .key = r.key("search"), .buf = &s.search.buf, .hint = "Search anything...", .icon = .search, .submit_on_enter = true, .ctx = s, .on_submit = act(submitSearch) }),
+                label("Small / large sizes"),
+                el.textField(.{ .key = r.key("sm"), .buf = &s.bio.buf, .hint = "Small input", .size = .sm }),
+                el.textField(.{ .key = r.key("lg"), .buf = &s.bio.buf, .hint = "Large input (shares the buffer)", .size = .lg }),
+                label("中文输入 / CJK text"),
+                el.text("你好，世界 — 这是一段中文示例文本，由原生 DirectWrite 自动回退至微软雅黑矢量渲染。", .{ .wrap = true }),
+            }),
+        }),
+    }));
 }
 
 // ---------------------------------------------------------------- theming
 
-fn theming(s: *State) void {
-    mw.pageHeader("Theming", "Swap presets, accents, radius and motion live.");
-    mw.space(.lg);
-    var changed = false;
-
-    mw.beginCard("presets", .{});
-    mw.section("Preset", null);
-    var names: [mw.themes.all.len][:0]const u8 = undefined;
-    for (mw.themes.all, 0..) |t, i| names[i] = mw.fmt("{s}", .{t.name});
-    if (mw.segmented("preset", &names, &s.theme_index, .{})) changed = true;
-    mw.space(.md);
-    mw.section("Accent", null);
-    if (swatch(0, mw.themes.all[s.theme_index].palette.accent, s.accent_index == 0)) {
-        s.accent_index = 0;
-        changed = true;
-    }
-    for (accents, 0..) |col, i| {
-        mw.sameLine(.sm);
-        if (swatch(i + 1, col, s.accent_index == i + 1)) {
-            s.accent_index = i + 1;
-            changed = true;
-        }
-    }
-    mw.space(.md);
-    mw.section("Shape & motion", null);
-    if (mw.slider("Corner radius", &s.radius_scale, 0, 2, .{ .decimals = 1, .suffix = "x", .step = 0.1, .width = .{ .px = 360 } })) changed = true;
-    mw.space(.xs);
-    if (mw.toggle("Animations", &s.motion)) changed = true;
-    _ = mw.endCard();
-    if (changed) applyTheme(s);
-
-    mw.space(.md);
-    mw.beginCard("preview", .{});
-    mw.section("Preview", "Components re-render with the active tokens.");
-    mw.beginRow(.sm);
-    _ = mw.button("Primary", .{ .variant = .primary, .icon = .sparkles });
-    mw.next();
-    _ = mw.button("Soft", .{ .variant = .soft });
-    mw.next();
-    _ = mw.button("Outline", .{ .variant = .outline });
-    mw.next();
-    mw.badge("Accent", .{ .tone = .accent });
-    mw.next();
-    mw.spinner(.{ .size = 18 });
-    mw.endRow();
-    _ = mw.endCard();
+fn swatch(cx: *Cx, s: *State, index: usize, color: mw.Color) Node {
+    const ctx = cx.create(Swatch, .{ .state = s, .index = index, .color = color });
+    return el.sizedBox(36, 36, &.{
+        el.canvas(.{ .key = r.keyIdx("swatch", index), .ctx = ctx, .draw_fn = drawSwatch, .on_click = onSwatch }),
+    });
 }
 
-fn swatch(i: usize, col: mw.Color, selected: bool) bool {
-    const u = mw.ui.get();
-    const size: f32 = 28;
-    const r = u.allocRect(mw.v2(size, size));
-    const id = u.hashInt(i) ^ 0x57A7C4;
-    const hit = u.buttonBehavior(id, r, false);
-    const center = r.center();
-    u.dl().circleFilled(center, size * 0.5, col);
-    if (selected) {
-        u.dl().circleStroke(center, size * 0.5 + 3, col, 2);
-        mw.icons.draw(u.dl(), .check, center, 16, col.contrastText());
-    }
-    return hit.clicked;
+fn theming(cx: *Cx, s: *State) Node {
+    const names = cx.alloc().alloc([]const u8, mw.themes.all.len) catch return el.divider();
+    for (mw.themes.all, names) |t, *name| name.* = t.name;
+
+    var swatches: [accents.len + 1]Node = undefined;
+    swatches[0] = swatch(cx, s, 0, mw.themes.all[s.theme_index].palette.accent);
+    for (accents, 0..) |col, i| swatches[i + 1] = swatch(cx, s, i + 1, col);
+
+    return el.column(.{ .gap = 16 }, cx.children(&.{
+        el.pageHeader("Theming", "Swap presets, accents, radius and motion live."),
+        card(cx, &.{
+            el.section("Preset", null),
+            el.segmented(names, s.theme_index, .{ .ctx = s, .on_change = onPreset }),
+            el.section("Accent", null),
+            hrow(cx, 6, &swatches),
+            el.section("Shape & motion", null),
+            el.slider("Corner radius", &s.radius_scale, 0, 2, .{ .labeled = true, .decimals = 1, .suffix = "x", .step = 0.1, .width = 360, .ctx = s, .on_change = onRadius }),
+            el.toggle("Animations", &s.motion, .{ .ctx = s, .on_change = onMotion }),
+        }),
+        card(cx, &.{
+            el.section("Preview", "Components re-render with the active tokens."),
+            hrow(cx, 8, &.{
+                el.button("Primary", .{ .variant = .primary, .icon = .sparkles }),
+                el.button("Soft", .{ .variant = .soft }),
+                el.button("Outline", .{ .variant = .outline }),
+                el.badge("Accent", .accent),
+                el.spinner(.{ .size = 18 }),
+            }),
+        }),
+    }));
 }
 
 // ---------------------------------------------------------------- performance
 
-fn performance(s: *State) void {
-    mw.pageHeader("Performance", "Pure native DirectComposition + event-driven 0% idle CPU loop.");
-    mw.space(.lg);
+fn performance(cx: *Cx, s: *State) Node {
     const st = mw.stats();
-    if (mw.beginGrid("perf", 3, .{})) {
-        defer mw.endGrid();
-        mw.gridNext();
-        mw.beginCard("frames", .{});
-        mw.stat("Frames presented", mw.fmt("{d}", .{st.frames_presented}), null);
-        mw.caption("Stops increasing when you stop moving the mouse.");
-        _ = mw.endCard();
-        mw.gridNext();
-        mw.beginCard("state", .{});
-        mw.text("Loop state", .{ .size = .label, .weight = .medium, .ink = .muted });
-        mw.text(if (st.animating) "Animating" else "Idle-ready", .{ .size = .display, .weight = .bold });
-        mw.badge(if (st.animating) "rendering continuously" else "sleeping on input", .{ .tone = if (st.animating) .warning else .success, .dot = true });
-        _ = mw.endCard();
-        mw.gridNext();
-        mw.beginCard("fps", .{});
-        mw.stat("Rolling FPS (while active)", mw.fmt("{d:.0}", .{st.fps}), null);
-        mw.caption("Vsync-capped via DirectComposition.");
-        _ = mw.endCard();
-    }
-    mw.space(.md);
-    mw.beginCard("howto", .{});
-    mw.section("How it works", null);
-    mw.text("Zero Dear ImGui, zero C/C++ dependencies. Direct2D 1.1 renders crisp vector shapes and DirectWrite handles native typography and CJK fallback directly onto a DirectComposition premultiplied-alpha flip swapchain. When idle, the loop blocks in MsgWaitForMultipleObjectsEx.", .{ .wrap = true, .ink = .muted });
-    mw.space(.sm);
-    mw.beginRow(.sm);
-    if (mw.button("Trigger toast", .{ .icon = .bell })) mw.toast(.success, "Hello!", .{ .description = "Native Direct2D toast notification." });
-    mw.next();
-    if (mw.button("Open dialog", .{ .variant = .outline })) s.dialog_open = true;
-    mw.endRow();
-    _ = mw.endCard();
+    const size = mw.currentTheme().type;
+    return el.column(.{ .gap = 16 }, cx.children(&.{
+        el.pageHeader("Performance", "Pure native DirectComposition + event-driven 0% idle CPU loop."),
+        el.grid(.{ .columns = 3 }, &.{
+            card(cx, &.{
+                el.stat("Frames presented", cx.fmt("{d}", .{st.frames_presented}), null, .{}),
+                faint("Stops increasing when you stop moving the mouse."),
+            }),
+            card(cx, &.{
+                label("Loop state"),
+                el.text(if (st.animating) "Animating" else "Idle-ready", .{ .size = size.display, .weight = .bold }),
+                hrow(cx, 0, &.{
+                    el.badgeEx(if (st.animating) "rendering continuously" else "sleeping on input", .{ .tone = if (st.animating) .warning else .success, .dot = true }),
+                }),
+            }),
+            card(cx, &.{
+                el.stat("Rolling FPS (while active)", cx.fmt("{d:.0}", .{st.fps}), null, .{}),
+                faint("Vsync-capped via DirectComposition."),
+            }),
+        }),
+        card(cx, &.{
+            el.section("How it works", null),
+            el.text("Zero Dear ImGui, zero C/C++ dependencies. Direct2D 1.1 renders crisp vector shapes and DirectWrite handles native typography and CJK fallback directly onto a DirectComposition premultiplied-alpha flip swapchain. When idle, the loop blocks in MsgWaitForMultipleObjectsEx.", .{ .wrap = true, .muted = true }),
+            hrow(cx, 8, &.{
+                el.button("Trigger toast", .{ .icon = .bell, .ctx = s, .on_click = act(showToast) }),
+                el.button("Open dialog", .{ .variant = .outline, .ctx = s, .on_click = act(openDialog) }),
+            }),
+        }),
+    }));
 }
 
 // ---------------------------------------------------------------- dialog
 
-fn confirmDialog(s: *State) void {
-    if (mw.beginDialog("Delete project?", &s.dialog_open, .{ .description = "This permanently removes the project and all of its data. This action cannot be undone." })) {
-        defer mw.endDialog();
-        mw.beginDialogActions(220);
-        if (mw.button("Cancel", .{ .variant = .ghost })) s.dialog_open = false;
-        mw.sameLine(.sm);
-        if (mw.button("Delete", .{ .variant = .danger, .icon = .trash })) {
-            s.dialog_open = false;
-            mw.toast(.danger, "Project deleted", .{ .description = "moonwin-demo was removed." });
-        }
-        mw.endDialogActions();
-    }
+fn confirmDialog(s: *State) Node {
+    return el.dialog(.{
+        .title = "Delete project?",
+        .description = "This permanently removes the project and all of its data. This action cannot be undone.",
+        .ctx = s,
+        .on_close = act(closeDialog),
+    }, &.{el.row(.{ .gap = 8, .main_align = .end }, &.{
+        el.button("Cancel", .{ .variant = .ghost, .ctx = s, .on_click = act(closeDialog) }),
+        el.button("Delete", .{ .variant = .danger, .icon = .trash, .ctx = s, .on_click = act(deleteProject) }),
+    })});
 }

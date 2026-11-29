@@ -1,21 +1,27 @@
 //! MoonUI IM demo: conversation list, grouped message bubbles, quotes,
-//! delivery status and a growing composer, all drawn with Direct2D.
+//! delivery status and a growing composer, built with the retained API.
 //! A background thread simulates the server acknowledging each sent message
 //! and wakes the UI loop with `ui.wake()`.
 const std = @import("std");
 const ui = @import("moonui");
+const el = ui.el;
+const r = ui.retained;
+
+const Node = r.Node;
+const Cx = r.BuildContext;
+const Insets = r.EdgeInsets;
 
 extern "kernel32" fn Sleep(ms: u32) callconv(.winapi) void;
 
 const ChatMsg = struct {
     own: bool,
     author: []const u8,
-    text_buf: [256]u8 = undefined,
+    text_buf: [512]u8 = undefined,
     text_len: usize = 0,
     time: []const u8,
     quote_author: ?[]const u8 = null,
     quote_text: ?[]const u8 = null,
-    status: ui.chat.MsgStatus = .read,
+    status: r.MsgStatus = .read,
 
     fn init(own: bool, author: []const u8, txt: []const u8, time: []const u8, qa: ?[]const u8, qt: ?[]const u8) ChatMsg {
         var m: ChatMsg = .{
@@ -62,7 +68,7 @@ const State = struct {
     convs: [4]Conversation = undefined,
     selected: usize = 0,
     search: ui.TextBuffer(64) = .{},
-    composer: ui.chat.Composer(512) = .{},
+    draft: [512]u8 = @splat(0),
     theme_idx: usize = 0,
     acks: [16]Ack = @splat(.{}),
 };
@@ -133,13 +139,14 @@ pub fn main(init: std.process.Init) !void {
     var state: State = .{ .theme_idx = theme_idx };
     seedData(&state);
 
-    try ui.run(.{
+    try ui.runApp(.{
         .title = "MoonChat (moonui demo)",
         .width = 1280,
         .height = 820,
         .theme = ui.themes.all[theme_idx].*,
         .capture_path = capture,
-    }, &state, frame);
+        .capture_frames = 8,
+    }, &state, build);
 }
 
 fn seedData(s: *State) void {
@@ -158,99 +165,113 @@ fn seedData(s: *State) void {
     s.convs[3].push(ChatMsg.init(false, "Build Bot", "zig build test 全部通过。", "Tue", null, null));
 }
 
-fn frame(s: *State) void {
+// ---------------------------------------------------------------- callbacks
+
+const Selection = struct { state: *State, index: usize };
+
+fn onSelect(raw: ?*anyopaque) void {
+    const sel: *Selection = @ptrCast(@alignCast(raw.?));
+    sel.state.selected = sel.index;
+    sel.state.convs[sel.index].unread = 0;
+    r.scrollToBottom(r.key("timeline"));
+}
+
+fn onTheme(raw: ?*anyopaque) void {
+    const s: *State = @ptrCast(@alignCast(raw.?));
+    s.theme_idx = (s.theme_idx + 1) % ui.themes.all.len;
+    ui.setTheme(ui.themes.all[s.theme_idx].*);
+}
+
+fn onAttach(_: ?*anyopaque) void {
+    ui.toast(.info, "Attachment", .{ .description = "Hook up a file picker or AppOptions.accept_files here." });
+}
+
+fn onSend(raw: ?*anyopaque) void {
+    const s: *State = @ptrCast(@alignCast(raw.?));
+    const conv = &s.convs[s.selected];
+    const body = std.mem.trim(u8, std.mem.sliceTo(&s.draft, 0), " \t\r\n");
+    if (body.len == 0 or conv.msg_count >= conv.msgs.len) return;
+    var msg = ChatMsg.init(true, "Me", body, "Now", null, null);
+    msg.status = .sending;
+    const msg_idx = conv.msg_count;
+    conv.push(msg);
+    @memset(&s.draft, 0);
+    startAck(s, s.selected, msg_idx);
+    r.scrollToBottom(r.key("timeline"));
+}
+
+// ---------------------------------------------------------------- view
+
+fn build(cx: *Cx, s: *State) Node {
     collectAcks(s);
-    const u = ui.ui.get();
-    const p = ui.palette();
-    const vp = u.viewport;
-    const sidebar_w: f32 = 300;
+    return el.row(.{ .gap = 0, .cross_align = .stretch }, &.{
+        sidebar(cx, s),
+        el.expanded(1, &.{chatPane(cx, s)}),
+    });
+}
 
-    // ---- Left conversation sidebar
-    ui.beginSidebar(.{ .width = sidebar_w, .padding = 12 });
-    ui.sidebarBrand("MoonChat", "moonui demo", .layers);
-    _ = ui.searchBox("##conv_search", &s.search.buf, "Search conversations...");
-    ui.space(.sm);
-
-    const q = s.search.slice();
+fn sidebar(cx: *Cx, s: *State) Node {
+    const query = s.search.slice();
+    var items: [16]Node = undefined;
+    var n: usize = 0;
+    items[n] = el.brand("MoonChat", "moonui demo", .layers, .{});
+    n += 1;
+    items[n] = el.textField(.{ .key = r.key("conv-search"), .buf = &s.search.buf, .hint = "Search conversations...", .icon = .search, .size = .sm });
+    n += 1;
     for (&s.convs, 0..) |*c, idx| {
-        if (q.len > 0 and !containsIgnoreCase(c.name, q)) continue;
-        if (ui.chat.conversation(ui.fmt("conv-{d}", .{idx}), .{
+        if (query.len > 0 and !containsIgnoreCase(c.name, query)) continue;
+        items[n] = el.conversationRow(.{
+            .key = r.keyIdx("conv", idx),
             .name = c.name,
             .preview = c.preview(),
             .time = c.time,
             .unread = c.unread,
             .online = c.online,
             .selected = s.selected == idx,
-        })) {
-            s.selected = idx;
-            c.unread = 0;
-        }
+            .ctx = cx.create(Selection, .{ .state = s, .index = idx }),
+            .on_click = onSelect,
+        });
+        n += 1;
     }
+    items[n] = el.spacer(1);
+    n += 1;
+    items[n] = el.row(.{}, &.{el.button(cx.fmt("Theme: {s}", .{ui.themes.all[s.theme_idx].name}), .{
+        .key = r.key("theme"),
+        .variant = .soft,
+        .size = .sm,
+        .icon = .palette,
+        .ctx = s,
+        .on_click = onTheme,
+    })});
+    n += 1;
+    return el.sidebar(.{ .width = 300, .padding = 12, .gap = 4 }, cx.children(items[0..n]));
+}
 
-    ui.sidebarFooter(48);
-    ui.beginRow(.sm);
-    if (ui.button(ui.fmt("Theme: {s}", .{ui.themes.all[s.theme_idx].name}), .{ .variant = .soft, .size = .sm, .icon = .palette })) {
-        s.theme_idx = (s.theme_idx + 1) % ui.themes.all.len;
-        ui.setTheme(ui.themes.all[s.theme_idx].*);
-    }
-    ui.endRow();
-    ui.endSidebar();
-
-    // ---- Right chat pane: Header + Timeline + Composer
-    const pane_x = sidebar_w;
-    const pane_w = @max(vp.x - sidebar_w, 200);
-    const header_h: f32 = 64;
-    const composer_h: f32 = 66;
+fn chatPane(cx: *Cx, s: *State) Node {
+    const p = ui.palette();
+    const size = ui.currentTheme().type;
     const conv = &s.convs[s.selected];
 
-    // Top Header bar
-    const hdr_r = ui.Rect.xywh(pane_x, 0, pane_w, header_h);
-    u.dl().rectFilled(hdr_r, p.bg_subtle.withAlpha(0.7), 0);
-    u.dl().line(ui.v2(pane_x, header_h - 0.5), ui.v2(vp.x, header_h - 0.5), p.border, 1);
-    u.pushBox(.{
-        .origin_x = pane_x + 20,
-        .origin_y = 12,
-        .avail_w = pane_w - 40,
-        .cursor_x = pane_x + 20,
-        .cursor_y = 12,
-        .max_x = pane_x + 20,
-        .max_y = 12,
-        .spacing_y = 2,
+    const header = el.container(.{ .bg = p.bg_subtle.withAlpha(0.7), .rounding = 0, .height = 63, .padding = Insets.symmetric(20, 12) }, &.{
+        el.row(.{ .gap = 12 }, &.{
+            el.avatar(conv.name, .{ .size = 38, .status = if (conv.online) .success else null }),
+            el.expanded(1, &.{el.column(.{ .gap = 2 }, &.{
+                el.text(conv.name, .{ .size = size.title, .weight = .semibold }),
+                el.text(conv.role, .{ .size = size.caption, .muted = true }),
+            })}),
+            el.badgeEx("Connected", .{ .tone = .success, .dot = true }),
+        }),
     });
-    ui.beginRow(.md);
-    ui.avatar(conv.name, .{ .size = 38, .status = if (conv.online) .success else null });
-    ui.next();
-    ui.beginGroup();
-    ui.text(conv.name, .{ .size = .title, .weight = .semibold });
-    ui.text(conv.role, .{ .size = .caption, .ink = .muted });
-    ui.endGroup();
-    ui.endRow();
-    ui.sameLine(.sm);
-    ui.alignRight(110);
-    ui.badge("Connected", .{ .tone = .success, .dot = true });
-    _ = u.popBox();
 
-    // Middle Message Timeline
-    const list_r = ui.Rect.xywh(pane_x, header_h, pane_w, @max(vp.y - header_h - composer_h, 60));
-    u.dl().pushClip(list_r);
-    u.pushBox(.{
-        .origin_x = pane_x + 24,
-        .origin_y = header_h + 16,
-        .avail_w = pane_w - 48,
-        .cursor_x = pane_x + 24,
-        .cursor_y = header_h + 16,
-        .max_x = pane_x + 24,
-        .max_y = header_h + 16,
-        .spacing_y = 6,
-    });
-    ui.chat.timeDivider("Today");
-    ui.chat.systemNotice("Messages are acknowledged by a simulated server thread");
-    ui.space(.xs);
+    const items = cx.alloc().alloc(Node, conv.msg_count + 2) catch return header;
+    items[0] = el.timeDivider("Today");
+    items[1] = el.systemNotice("Messages are acknowledged by a simulated server thread", .{});
     for (conv.msgs[0..conv.msg_count], 0..) |*m, mi| {
         const prev_same = mi > 0 and conv.msgs[mi - 1].own == m.own and std.mem.eql(u8, conv.msgs[mi - 1].author, m.author);
         const next_same = mi + 1 < conv.msg_count and conv.msgs[mi + 1].own == m.own and std.mem.eql(u8, conv.msgs[mi + 1].author, m.author);
-        const pos: ui.chat.GroupPos = if (!prev_same and !next_same) .single else if (!prev_same) .first else if (!next_same) .last else .middle;
-        _ = ui.chat.message(ui.fmt("m-{d}-{d}", .{ s.selected, mi }), .{
+        const pos: r.GroupPos = if (!prev_same and !next_same) .single else if (!prev_same) .first else if (!next_same) .last else .middle;
+        items[mi + 2] = el.messageBubble(.{
+            .key = r.keyIdx("message", s.selected * 64 + mi),
             .own = m.own,
             .author = m.author,
             .text = m.text(),
@@ -258,36 +279,28 @@ fn frame(s: *State) void {
             .quote_author = m.quote_author,
             .quote_text = m.quote_text,
             .status = m.status,
-        }, .{ .pos = pos });
+            .pos = pos,
+        });
     }
-    _ = u.popBox();
-    u.dl().popClip();
-
-    // Bottom Composer bar
-    const comp_y = vp.y - composer_h;
-    const comp_r = ui.Rect.xywh(pane_x, comp_y, pane_w, composer_h);
-    u.dl().rectFilled(comp_r, p.bg_subtle.withAlpha(0.75), 0);
-    u.dl().line(ui.v2(pane_x, comp_y + 0.5), ui.v2(vp.x, comp_y + 0.5), p.border, 1);
-    u.pushBox(.{
-        .origin_x = pane_x + 20,
-        .origin_y = comp_y + 16,
-        .avail_w = pane_w - 40,
-        .cursor_x = pane_x + 20,
-        .cursor_y = comp_y + 16,
-        .max_x = pane_x + 20,
-        .max_y = comp_y + 16,
+    const timeline = el.scrollView(.{ .key = r.key("timeline"), .stick_to_bottom = true, .start_at_bottom = true }, &.{
+        el.padding(Insets.symmetric(24, 16), &.{el.column(.{ .gap = 6 }, items)}),
     });
-    const ev = s.composer.draw("##composer", .{ .hint = "Message (Enter to send, Shift+Enter for a new line)" });
-    if (ev.attach) {
-        ui.toast(.info, "Attachment", .{ .description = "Hook up a file picker or AppOptions.accept_files here." });
-    }
-    if (ev.send and s.composer.text().len > 0) {
-        var msg = ChatMsg.init(true, "Me", s.composer.text(), "Now", null, null);
-        msg.status = .sending;
-        const msg_idx = conv.msg_count;
-        conv.push(msg);
-        s.composer.clear();
-        startAck(s, s.selected, msg_idx);
-    }
-    _ = u.popBox();
+
+    const composer = el.container(.{ .bg = p.bg_subtle.withAlpha(0.75), .rounding = 0, .padding = Insets.symmetric(20, 15) }, &.{
+        el.composer(.{
+            .buf = &s.draft,
+            .hint = "Message (Enter to send, Shift+Enter for a new line)",
+            .ctx = s,
+            .on_send = onSend,
+            .on_attach = onAttach,
+        }),
+    });
+
+    return el.column(.{ .gap = 0 }, &.{
+        header,
+        el.divider(),
+        el.expanded(1, &.{timeline}),
+        el.divider(),
+        composer,
+    });
 }
