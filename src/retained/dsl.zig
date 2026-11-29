@@ -12,6 +12,9 @@ const style_mod = @import("style.zig");
 const tree_mod = @import("tree.zig");
 const text_input = @import("text_input.zig");
 const chat_mod = @import("chat.zig");
+const hosted = @import("hosted.zig");
+const window_mod = @import("../window.zig");
+const workbench_mod = @import("../components/workbench.zig");
 
 const Rect = math.Rect;
 const RetainedTree = tree_mod.RetainedTree;
@@ -26,15 +29,41 @@ pub const Node = struct {
     on_pointer: ?tree_mod.PointerHandler = null,
     on_key: ?tree_mod.KeyHandler = null,
     handler_ctx: ?*anyopaque = null,
+
+    /// Returns the node with a key handler (capture / target / bubble phases).
+    pub fn onKey(self: Node, ctx: ?*anyopaque, handler: tree_mod.KeyHandler) Node {
+        var n = self;
+        n.on_key = handler;
+        n.handler_ctx = ctx;
+        return n;
+    }
+
+    /// Returns the node with a raw pointer handler.
+    pub fn onPointer(self: Node, ctx: ?*anyopaque, handler: tree_mod.PointerHandler) Node {
+        var n = self;
+        n.on_pointer = handler;
+        n.handler_ctx = ctx;
+        return n;
+    }
 };
 
 var g_build_arena: ?std.mem.Allocator = null;
 var g_active_tree: ?*RetainedTree = null;
 
+fn dupeSlices(items: []const []const u8) []const []const u8 {
+    if (g_build_arena) |a| return a.dupe([]const u8, items) catch items;
+    return items;
+}
+
 fn dupeKids(kids: []const Node) []const Node {
     if (kids.len == 0) return &.{};
     if (g_build_arena) |a| return a.dupe(Node, kids) catch kids;
     return kids;
+}
+
+/// Frame arena of the tree being built. Only valid inside a build function.
+pub fn buildAlloc() std.mem.Allocator {
+    return g_build_arena orelse @panic("moonui.el: this node can only be created inside a build function");
 }
 
 /// Stable FNV-1a non-zero key helper for retained nodes.
@@ -138,7 +167,6 @@ pub fn setCaret(target_key: u64, pos: usize) void {
 
 pub const BuildContext = struct {
     tree: *RetainedTree,
-    auto_seq: u64 = 0,
 
     pub fn alloc(self: *BuildContext) std.mem.Allocator {
         return self.tree.arena.allocator();
@@ -163,10 +191,13 @@ pub const BuildContext = struct {
         return ptr;
     }
 
-    fn nextKey(self: *BuildContext, explicit: u64, tag: []const u8) u64 {
-        if (explicit != 0) return explicit;
-        self.auto_seq +%= 1;
-        var h: u64 = 14695981039346656037 ^ self.auto_seq;
+    /// Automatic keys follow the path from the root (parent key, sibling index,
+    /// kind), so changes inside one subtree do not re-key the others.
+    fn autoKey(parent_key: u64, index: usize, tag: []const u8) u64 {
+        var h: u64 = 14695981039346656037 ^ parent_key;
+        h *%= 1099511628211;
+        h ^= @as(u64, index) +% 1;
+        h *%= 1099511628211;
         for (tag) |b| {
             h ^= b;
             h *%= 1099511628211;
@@ -175,7 +206,11 @@ pub const BuildContext = struct {
     }
 
     pub fn realize(self: *BuildContext, desc: Node, parent: NodeId) NodeId {
-        const k = self.nextKey(desc.key, @tagName(desc.payload));
+        return self.realizeAt(desc, parent, 0, 0);
+    }
+
+    fn realizeAt(self: *BuildContext, desc: Node, parent: NodeId, parent_key: u64, index: usize) NodeId {
+        const k = if (desc.key != 0) desc.key else autoKey(parent_key, index, @tagName(desc.payload));
         const nid = self.tree.allocNode(k, desc.payload) catch return NodeId.invalid;
         if (self.tree.getMut(nid)) |nd| {
             nd.focusable = desc.focusable;
@@ -184,8 +219,8 @@ pub const BuildContext = struct {
             nd.handler_ctx = desc.handler_ctx;
         }
         if (parent.isValid()) self.tree.appendChild(parent, nid);
-        for (desc.children) |child| {
-            _ = self.realize(child, nid);
+        for (desc.children, 0..) |child, i| {
+            _ = self.realizeAt(child, nid, k, i);
         }
         return nid;
     }
@@ -264,6 +299,7 @@ pub const el = struct {
         return .{ .key = o.key, .payload = .{ .container = .{ .bg = o.bg, .border = o.border, .rounding = o.rounding, .padding = o.padding, .width = o.width, .height = o.height } }, .children = dupeKids(kids) };
     }
 
+    /// With `on_click` the card lifts on hover and is clickable where no child is.
     pub fn card(o: struct {
         key: u64 = 0,
         padding: f32 = 16,
@@ -271,9 +307,218 @@ pub const el = struct {
         border: bool = true,
         background: ?Color = null,
         width: ?f32 = null,
+        ctx: ?*anyopaque = null,
+        on_click: ?tree_mod.ClickHandler = null,
     }, kids: []const Node) Node {
-        return .{ .key = o.key, .payload = .{ .card = .{ .padding = o.padding, .elevated = o.elevated, .border = o.border, .background = o.background, .width = o.width } }, .children = dupeKids(kids) };
+        return .{
+            .key = o.key,
+            .payload = .{ .card = .{ .padding = o.padding, .elevated = o.elevated, .border = o.border, .background = o.background, .width = o.width, .ctx = o.ctx, .on_click = o.on_click } },
+            .children = dupeKids(kids),
+        };
     }
+
+    /// Equal-width columns; each row is as tall as its tallest cell.
+    pub fn grid(o: struct { key: u64 = 0, columns: u32 = 2, gap: f32 = 16, run_gap: ?f32 = null }, kids: []const Node) Node {
+        return .{ .key = o.key, .payload = .{ .grid = .{ .columns = o.columns, .gap = o.gap, .run_gap = o.run_gap orelse o.gap } }, .children = dupeKids(kids) };
+    }
+
+    /// Fixed-width navigation column. Put it in `el.row(.{ .gap = 0,
+    /// .cross_align = .stretch })`; an `el.spacer` inside pushes a footer down.
+    pub fn sidebar(o: struct { key: u64 = 0, width: f32 = 240, padding: f32 = 14, gap: f32 = 2 }, kids: []const Node) Node {
+        const body = dupeKids(&.{column(.{ .gap = o.gap }, kids)});
+        return .{
+            .key = o.key,
+            .payload = .{ .container = .{
+                .bg = ui.get().theme.palette.bg_subtle,
+                .rounding = 0,
+                .width = o.width,
+                .padding = .{ .left = o.padding, .top = o.padding + 4, .right = o.padding, .bottom = o.padding },
+                .border_right = true,
+            } },
+            .children = body,
+        };
+    }
+
+    pub fn pageHeader(title: []const u8, subtitle: ?[]const u8) Node {
+        const size = ui.get().theme.type;
+        const head = text(title, .{ .size = size.display, .weight = .bold });
+        const sub = subtitle orelse return head;
+        return column(.{ .gap = 6 }, &.{ head, text(sub, .{ .size = size.body, .muted = true, .wrap = true }) });
+    }
+
+    pub fn section(title: []const u8, subtitle: ?[]const u8) Node {
+        const size = ui.get().theme.type;
+        const head = text(title, .{ .size = size.title, .weight = .semibold });
+        const sub = subtitle orelse return head;
+        return column(.{ .gap = 4 }, &.{ head, text(sub, .{ .size = size.label, .muted = true, .wrap = true }) });
+    }
+
+    /// Chat composer: attach button, growing text area and send button. Enter
+    /// sends, Shift+Enter breaks the line. `on_send` fires only for a non-blank
+    /// draft; clear `buf` there.
+    pub fn composer(o: struct {
+        key: u64 = 0,
+        buf: []u8,
+        hint: []const u8 = "Message",
+        send_label: []const u8 = "Send",
+        attach_tooltip: ?[]const u8 = "Attach file",
+        show_attach: bool = true,
+        max_lines: u32 = 6,
+        disabled: bool = false,
+        ctx: ?*anyopaque = null,
+        on_send: ?tree_mod.ClickHandler = null,
+        on_attach: ?tree_mod.ClickHandler = null,
+        on_change: ?tree_mod.ClickHandler = null,
+    }) Node {
+        const Send = struct {
+            buf: []u8,
+            ctx: ?*anyopaque,
+            on_send: ?tree_mod.ClickHandler,
+            on_change: ?tree_mod.ClickHandler,
+
+            fn blank(buf: []u8) bool {
+                return std.mem.trim(u8, std.mem.sliceTo(buf, 0), " \t\r\n").len == 0;
+            }
+            fn fire(raw: ?*anyopaque) void {
+                const s: *@This() = @ptrCast(@alignCast(raw.?));
+                if (!blank(s.buf)) if (s.on_send) |cb| cb(s.ctx);
+            }
+            fn changed(raw: ?*anyopaque) void {
+                const s: *@This() = @ptrCast(@alignCast(raw.?));
+                if (s.on_change) |cb| cb(s.ctx);
+            }
+        };
+        const send = buildAlloc().create(Send) catch @panic("BuildContext OOM");
+        send.* = .{ .buf = o.buf, .ctx = o.ctx, .on_send = o.on_send, .on_change = o.on_change };
+
+        // Stable keys: the draft keeps focus while the timeline above changes.
+        const base = if (o.key != 0) o.key else key("moonui.composer");
+        const input = textArea(.{
+            .key = base +% 1,
+            .buf = o.buf,
+            .hint = o.hint,
+            .max_lines = o.max_lines,
+            .disabled = o.disabled,
+            .ctx = send,
+            .on_submit = Send.fire,
+            .on_change = Send.changed,
+        });
+        const send_button = button(o.send_label, .{
+            .key = base +% 2,
+            .variant = .primary,
+            .width = 84,
+            .disabled = o.disabled or Send.blank(o.buf),
+            .ctx = send,
+            .on_click = Send.fire,
+        });
+        const grow = expanded(1, &.{input});
+        if (!o.show_attach) return row(.{ .key = base, .gap = 8, .cross_align = .end }, &.{ grow, send_button });
+        const attach = iconButton(.plus, .{
+            .key = base +% 3,
+            .variant = .outline,
+            .tooltip = o.attach_tooltip,
+            .disabled = o.disabled,
+            .ctx = o.ctx,
+            .on_click = o.on_attach,
+        });
+        return row(.{ .key = base, .gap = 8, .cross_align = .end }, &.{ attach, grow, send_button });
+    }
+
+    /// Five-zone IDE layout with resizable side and bottom panes. A pane is shown
+    /// when `state.show_*` is set and its node is given.
+    pub fn workbench(o: struct {
+        key: u64 = 0,
+        state: *workbench_mod.WorkbenchState,
+        activities: []const workbench_mod.ActivityItem = &.{},
+        ctx: ?*anyopaque = null,
+        on_activity: ?tree_mod.ActivityHandler = null,
+        center: Node,
+        left: ?Node = null,
+        right: ?Node = null,
+        bottom: ?Node = null,
+    }) Node {
+        var panes: tree_mod.PaneMask = .{};
+        var kids: [4]Node = undefined;
+        var n: usize = 0;
+        kids[n] = o.center;
+        n += 1;
+        if (o.state.show_left) if (o.left) |pane| {
+            panes.left = true;
+            kids[n] = pane;
+            n += 1;
+        };
+        if (o.state.show_right) if (o.right) |pane| {
+            panes.right = true;
+            kids[n] = pane;
+            n += 1;
+        };
+        if (o.state.show_bottom) if (o.bottom) |pane| {
+            panes.bottom = true;
+            kids[n] = pane;
+            n += 1;
+        };
+        const activities = buildAlloc().dupe(workbench_mod.ActivityItem, o.activities) catch &.{};
+        return .{
+            .key = o.key,
+            .payload = .{ .workbench = .{ .state = o.state, .activities = activities, .panes = panes, .ctx = o.ctx, .on_activity = o.on_activity } },
+            .children = dupeKids(kids[0..n]),
+        };
+    }
+
+    /// Tab strip over one content node (build it for the active tab).
+    pub fn tabWorkspace(o: struct {
+        key: u64 = 0,
+        tabs: *workbench_mod.TabWorkspace,
+        height: f32 = 34,
+        show_new_button: bool = false,
+        ctx: ?*anyopaque = null,
+        on_action: ?tree_mod.TabHandler = null,
+    }, content: []const Node) Node {
+        return .{
+            .key = o.key,
+            .payload = .{ .tab_strip = .{ .tabs = o.tabs, .height = o.height, .show_new_button = o.show_new_button, .ctx = o.ctx, .on_action = o.on_action } },
+            .children = dupeKids(content),
+        };
+    }
+
+    // Controls and components hosted from the internal engine.
+    pub const link = hosted.link;
+    pub const kbd = hosted.kbd;
+    pub const radio = hosted.radio;
+    pub const radioGroup = hosted.radioGroup;
+    pub const tabs = hosted.tabs;
+    pub const select = hosted.select;
+    pub const progressIndeterminate = hosted.progressIndeterminate;
+    pub const sparkline = hosted.sparkline;
+    pub const stat = hosted.stat;
+    pub const brand = hosted.brand;
+    pub const navSection = hosted.navSection;
+    pub const navItem = hosted.navItem;
+    pub const numberInput = hosted.numberInput;
+    pub const colorPicker = hosted.colorPicker;
+    pub const calendar = hosted.calendar;
+    pub const comboBox = hosted.comboBox;
+    pub const tagInput = hosted.tagInput;
+    pub const pathPicker = hosted.pathPicker;
+    pub const pagination = hosted.pagination;
+    pub const stepper = hosted.stepper;
+    pub const accordion = hosted.accordion;
+    pub const lineChart = hosted.lineChart;
+    pub const barChart = hosted.barChart;
+    pub const donutChart = hosted.donutChart;
+    pub const markdownView = hosted.markdownView;
+    pub const dataGrid = hosted.dataGrid;
+    pub const treeView = hosted.treeView;
+    pub const codeEditor = hosted.codeEditor;
+    pub const zoomCanvas = hosted.zoomCanvas;
+    pub const imageViewer = hosted.imageViewer;
+    pub const titleBar = hosted.titleBar;
+    pub const menuBar = hosted.menuBar;
+    pub const toolBar = hosted.toolBar;
+    pub const breadcrumbBar = hosted.breadcrumbBar;
+    pub const statusBar = hosted.statusBar;
+    pub const commandPalette = hosted.commandPalette;
+    pub const inspector = hosted.inspector;
 
     pub fn splitH(o: struct { key: u64 = 0, ratio: ?*f32 = null, initial_ratio: f32 = 0.28, min_first: f32 = 120, min_second: f32 = 120 }, kids: []const Node) Node {
         return .{ .key = o.key, .payload = .{ .split = .{ .axis = .horizontal, .ratio_ptr = o.ratio, .initial_ratio = o.initial_ratio, .min_first = o.min_first, .min_second = o.min_second } }, .children = dupeKids(kids) };
@@ -524,14 +769,28 @@ pub const el = struct {
         };
     }
 
+    /// `labeled` also draws `lbl` and the current value above the track.
     pub fn slider(lbl: []const u8, value: anytype, min_v: f32, max_v: f32, o: struct {
         key: u64 = 0,
         step: f32 = 0,
         disabled: bool = false,
         width: ?f32 = null,
+        labeled: bool = false,
+        decimals: u8 = 0,
+        suffix: []const u8 = "",
         ctx: ?*anyopaque = null,
         on_change: ?tree_mod.FloatHandler = null,
     }) Node {
+        if (o.labeled) return hosted.sliderField(lbl, value, min_v, max_v, .{
+            .key = o.key,
+            .step = o.step,
+            .decimals = o.decimals,
+            .suffix = o.suffix,
+            .disabled = o.disabled,
+            .width = o.width,
+            .ctx = o.ctx,
+            .on_change = o.on_change,
+        });
         const T = @TypeOf(value);
         const val_f32: f32 = if (T == *f32) value.* else value;
         const val_ptr: ?*f32 = if (T == *f32) value else null;
@@ -553,19 +812,32 @@ pub const el = struct {
         };
     }
 
-    pub fn sliderInt(value: i32, min_v: i32, max_v: i32, o: struct {
+    /// `value` is an `i32`, or a `*i32` updated in place. With `label` the name
+    /// and current value are drawn above the track.
+    pub fn sliderInt(value: anytype, min_v: i32, max_v: i32, o: struct {
         key: u64 = 0,
         step: i32 = 1,
         disabled: bool = false,
         width: ?f32 = null,
+        label: ?[]const u8 = null,
         ctx: ?*anyopaque = null,
         on_change: ?tree_mod.IntHandler = null,
     }) Node {
+        const by_pointer = @TypeOf(value) == *i32;
+        if (o.label != null or by_pointer) return hosted.sliderIntField(o.label orelse "##value", value, min_v, max_v, .{
+            .key = o.key,
+            .step = o.step,
+            .disabled = o.disabled,
+            .width = o.width,
+            .ctx = o.ctx,
+            .on_change = o.on_change,
+        });
+        const current: i32 = if (by_pointer) value.* else value;
         return .{
             .key = o.key,
             .focusable = !o.disabled,
             .payload = .{ .slider_int = .{
-                .value = value,
+                .value = current,
                 .min = min_v,
                 .max = max_v,
                 .step = o.step,
@@ -588,7 +860,7 @@ pub const el = struct {
             .key = o.key,
             .focusable = true,
             .payload = .{ .segmented = .{
-                .items = items,
+                .items = dupeSlices(items),
                 .index = index,
                 .size = o.size,
                 .width = o.width,
@@ -976,6 +1248,65 @@ pub fn runApp(
     g_active_tree = &wrap.tree;
     defer g_active_tree = prev_tree;
     try app.run(opts, &wrap, Wrapper.frame);
+}
+
+/// Opens a secondary window driven by its own retained tree. Needs a running app.
+pub fn openWindow(
+    opts: window_mod.WindowOptions,
+    state_ptr: anytype,
+    comptime build_fn: fn (*BuildContext, @TypeOf(state_ptr)) Node,
+) !window_mod.WindowId {
+    const wm = window_mod.activeManager() orelse return error.NoActiveApp;
+    const StatePtr = @TypeOf(state_ptr);
+    const Hosted = struct {
+        user_state: StatePtr,
+        tree: RetainedTree,
+        allocator: std.mem.Allocator,
+
+        fn frame(raw: ?*anyopaque, _: window_mod.WindowId) void {
+            const self: *@This() = @ptrCast(@alignCast(raw.?));
+            const u = ui.get();
+            mountRetained(Rect.xywh(0, 0, u.viewport.x, u.viewport.y), &self.tree, self.user_state, build_fn);
+        }
+
+        fn destroy(raw: ?*anyopaque) void {
+            const self: *@This() = @ptrCast(@alignCast(raw.?));
+            self.tree.deinit();
+            self.allocator.destroy(self);
+        }
+    };
+    const self = try wm.allocator.create(Hosted);
+    self.* = .{ .user_state = state_ptr, .tree = RetainedTree.init(wm.allocator), .allocator = wm.allocator };
+    errdefer Hosted.destroy(self);
+
+    var options = opts;
+    options.on_destroy = Hosted.destroy;
+    return wm.openWindow(options, self, Hosted.frame);
+}
+
+test "automatic keys do not shift when an earlier sibling subtree grows" {
+    var tree = RetainedTree.init(std.testing.allocator);
+    defer tree.deinit();
+    var cx: BuildContext = .{ .tree = &tree };
+
+    const Lookup = struct {
+        fn divider_key(t: *const RetainedTree) u64 {
+            for (t.nodes.items) |n| if (n.alive and n.payload == .divider) return n.key;
+            return 0;
+        }
+    };
+    const one = [_]Node{el.badge("a", .info)};
+    const two = [_]Node{ el.badge("a", .info), el.badge("b", .info) };
+    var keys: [2]u64 = undefined;
+    for ([_][]const Node{ &one, &two }, 0..) |messages, pass| {
+        tree.clearNodes();
+        const timeline: Node = .{ .payload = .{ .column = .{} }, .children = messages };
+        const page: Node = .{ .payload = .{ .column = .{} }, .children = &.{ timeline, el.divider() } };
+        _ = cx.realize(page, NodeId.invalid);
+        keys[pass] = Lookup.divider_key(&tree);
+    }
+    try std.testing.expect(keys[0] != 0);
+    try std.testing.expectEqual(keys[0], keys[1]);
 }
 
 test "BuildContext realizes declarative hierarchy into RetainedTree" {

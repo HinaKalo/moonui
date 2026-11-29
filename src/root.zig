@@ -34,6 +34,7 @@ pub const devtools = @import("devtools.zig");
 pub const el = retained.el;
 pub const runApp = retained.runApp;
 pub const mountRetained = retained.mountRetained;
+pub const openRetainedWindow = retained.openWindow;
 pub const Signal = retained.Signal;
 pub const Density = retained.Density;
 pub const fluent_dark = retained.style.fluent_dark;

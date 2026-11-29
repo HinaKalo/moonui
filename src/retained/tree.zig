@@ -12,6 +12,7 @@ const layout_mod = @import("layout.zig");
 const style_mod = @import("style.zig");
 const text_input = @import("text_input.zig");
 const chat_mod = @import("chat.zig");
+const workbench_mod = @import("../components/workbench.zig");
 
 const Vec2 = math.Vec2;
 const Rect = math.Rect;
@@ -69,7 +70,38 @@ pub const PersistentState = struct {
     text_hash: u64 = 0,
     popup_last_h: f32 = 0,
     rect: Rect = Rect.xywh(0, 0, 0, 0),
+    /// Content size measured by the last paint of a `.host` node (-1: never).
+    host_w: f32 = -1,
+    host_h: f32 = -1,
+    host_avail_w: f32 = 0,
 };
+
+/// How a `.host` node is sized along one axis.
+pub const Extent = union(enum) {
+    /// Take the space offered (the estimate when unbounded).
+    fill,
+    /// Follow the size the content had at the last paint.
+    fit,
+    px: f32,
+};
+
+pub const HostPaintFn = *const fn (*anyopaque, Rect) void;
+
+/// A node that runs a drawing routine of the internal engine inside its rect.
+pub const HostSpec = struct {
+    ctx: *anyopaque,
+    paint: HostPaintFn,
+    width: Extent = .fill,
+    height: Extent = .fit,
+    /// Used until the content has been measured, and for unbounded `fill`.
+    estimate: Vec2 = .{ .x = 200, .y = 32 },
+    /// An open overlay (palette, menu): blocks everything else.
+    modal: bool = false,
+};
+
+pub const PaneMask = packed struct { left: bool = false, right: bool = false, bottom: bool = false };
+pub const ActivityHandler = *const fn (?*anyopaque, u32) void;
+pub const TabHandler = *const fn (?*anyopaque, workbench_mod.TabAction) void;
 
 pub const EventPhase = enum { capture, target, bubble };
 pub const PointerKind = enum { move, down, up, dblclick, wheel };
@@ -167,6 +199,10 @@ pub const NodeKind = enum {
     drag_source,
     drop_target,
     style_scope,
+    host,
+    grid,
+    workbench,
+    tab_strip,
 };
 
 pub const NodePayload = union(NodeKind) {
@@ -196,8 +232,12 @@ pub const NodePayload = union(NodeKind) {
         padding: layout_mod.EdgeInsets = .{},
         width: ?f32 = null,
         height: ?f32 = null,
+        /// Draws a 1px separator along the right edge (sidebars).
+        border_right: bool = false,
     },
     card: struct {
+        ctx: ?*anyopaque = null,
+        on_click: ?ClickHandler = null,
         padding: f32 = 16,
         elevated: bool = true,
         border: bool = true,
@@ -411,6 +451,23 @@ pub const NodePayload = union(NodeKind) {
         on_drop: ?DropHandler = null,
     },
     style_scope: struct { override: style_mod.StyleOverride },
+    host: HostSpec,
+    grid: struct { columns: u32 = 2, gap: f32 = 16, run_gap: f32 = 16 },
+    workbench: struct {
+        state: *workbench_mod.WorkbenchState,
+        activities: []const workbench_mod.ActivityItem,
+        /// Which side panes have a child node (children: center, left, right, bottom).
+        panes: PaneMask = .{},
+        ctx: ?*anyopaque = null,
+        on_activity: ?ActivityHandler = null,
+    },
+    tab_strip: struct {
+        tabs: *workbench_mod.TabWorkspace,
+        height: f32 = 34,
+        show_new_button: bool = false,
+        ctx: ?*anyopaque = null,
+        on_action: ?TabHandler = null,
+    },
 };
 
 pub const RetainedNode = struct {
@@ -821,7 +878,120 @@ pub const RetainedTree = struct {
         for (self.shield_rects[0..self.shield_count]) |sr| {
             if (sr.contains(u.input.mouse_pos)) return true;
         }
-        return false;
+        // A drop-down opened by a hosted control covers the nodes under it.
+        return u.open_popup_id != 0 and u.popup_rect.contains(u.input.mouse_pos);
+    }
+
+    const HostMask = struct { pointer: bool, keyboard: bool };
+
+    fn hostMask(self: *const RetainedTree, r: Rect, modal: bool, in_overlay: bool, u: *const ui.UiContext) HostMask {
+        if (modal or in_overlay) return .{ .pointer = false, .keyboard = false };
+        const mouse = u.input.mouse_pos;
+        var pointer = self.has_modal_overlay;
+        for (self.shield_rects[0..self.shield_count]) |sr| {
+            if (sr.contains(mouse)) pointer = true;
+        }
+        const own_popup = u.open_popup_id != 0 and r.contains(u.popup_anchor.center()) and u.popup_rect.contains(mouse);
+        if (self.paint_clip) |clip| {
+            if (!clip.contains(mouse) and !own_popup) pointer = true;
+        }
+        return .{ .pointer = pointer, .keyboard = self.has_modal_overlay };
+    }
+
+    /// Hides input from a hosted routine; assign the result back afterwards.
+    fn maskInput(u: *ui.UiContext, mask: HostMask) ui.InputState {
+        const saved = u.input;
+        const in = &u.input;
+        if (mask.pointer) {
+            in.mouse_pos = v2(-1e6, -1e6);
+            in.mouse_delta = v2(0, 0);
+            in.mouse_down = false;
+            in.mouse_pressed = false;
+            in.mouse_released = false;
+            in.mouse_middle_down = false;
+            in.mouse_middle_pressed = false;
+            in.mouse_middle_released = false;
+            in.mouse_right_down = false;
+            in.mouse_right_pressed = false;
+            in.mouse_right_released = false;
+            in.mouse_double_clicked = false;
+            in.mouse_wheel = 0;
+            in.mouse_wheel_x = 0;
+        }
+        if (mask.keyboard) {
+            in.typed_len = 0;
+            @memset(&in.keys_pressed, false);
+            in.key_left = false;
+            in.key_right = false;
+            in.key_up = false;
+            in.key_down = false;
+            in.key_backspace = false;
+            in.key_delete = false;
+            in.key_enter = false;
+            in.key_escape = false;
+            in.key_home = false;
+            in.key_end = false;
+            in.key_tab = false;
+            in.shortcut_copy = false;
+            in.shortcut_cut = false;
+            in.shortcut_paste = false;
+            in.shortcut_select_all = false;
+        }
+        return saved;
+    }
+
+    fn paintHost(self: *RetainedTree, key: u64, r: Rect, h: HostSpec, in_overlay: bool, u: *ui.UiContext) void {
+        const st = self.stateOf(key);
+        const mask = self.hostMask(r, h.modal, in_overlay, u);
+        const saved_input = maskInput(u, mask);
+        const saved_modal = u.modal_active;
+        const saved_overlay = u.using_overlay;
+        const saved_hot = u.hot_id;
+        u.hot_id = 0;
+
+        const avail_w = if (h.width == .fit) @max(r.w(), st.host_avail_w) else r.w();
+        const id_depth = u.id_depth;
+        const box_depth = u.box_depth;
+        u.pushIdInt(@truncate(key));
+        u.pushBox(.{
+            .origin_x = r.min.x,
+            .origin_y = r.min.y,
+            .avail_w = avail_w,
+            .cursor_x = r.min.x,
+            .cursor_y = r.min.y,
+            .max_x = r.min.x,
+            .max_y = r.min.y,
+            .spacing_x = 8,
+            .spacing_y = 6,
+        });
+        h.paint(h.ctx, r);
+        const box = u.box().*;
+        u.box_depth = box_depth;
+        u.id_depth = id_depth;
+
+        const hovered = u.hot_id != 0;
+        if (!hovered) u.hot_id = saved_hot;
+        u.using_overlay = saved_overlay;
+        u.modal_active = saved_modal or h.modal;
+        if (mask.pointer or mask.keyboard) u.input = saved_input;
+
+        // The pressed control now owns focus, not a retained node.
+        if (hovered and u.input.mouse_pressed) {
+            self.hot_key = key;
+            self.focus.focused_key = 0;
+        }
+        if (h.modal) self.focus.focused_key = 0;
+
+        const used_w = @max(box.max_x - r.min.x, 0);
+        const used_h = @max(box.max_y - r.min.y, 0);
+        if (h.width == .fit and @abs(used_w - st.host_w) > 0.5) {
+            st.host_w = used_w;
+            u.anim.markActive();
+        }
+        if (h.height == .fit and @abs(used_h - st.host_h) > 0.5) {
+            st.host_h = used_h;
+            u.anim.markActive();
+        }
     }
 
     pub fn layoutAndPaint(self: *RetainedTree, viewport_rect: Rect) void {
@@ -833,6 +1003,12 @@ pub const RetainedTree = struct {
         self.shield_count = 0;
         self.paint_clip = null;
         self.dropped_this_frame = self.drag.update(u.input.mouse_pos, u.input.mouse_down);
+        // Callbacks run while painting, after the tree was built: input needs one
+        // more frame so the next build shows the new state.
+        const had_input = u.input.mouse_pressed or u.input.mouse_released or u.input.mouse_right_pressed or
+            u.input.mouse_wheel != 0 or u.input.typed_len > 0 or u.input.key_enter or u.input.key_backspace or
+            u.input.key_delete or u.input.key_escape or std.mem.indexOfScalar(bool, &u.input.keys_pressed, true) != null;
+        if (had_input) u.anim.markActive();
 
         // 1. Measure & Layout Pass
         const root_cs = layout_mod.BoxConstraints.tight(viewport_rect.w(), viewport_rect.h());
@@ -919,10 +1095,19 @@ pub const RetainedTree = struct {
             },
             .column => |col| self.measureFlex(nid, .vertical, col.gap, col.main_align, col.cross_align, cs, u),
             .row => |row| self.measureFlex(nid, .horizontal, row.gap, row.main_align, row.cross_align, cs, u),
-            .expanded, .align_box => blk: {
+            .expanded => blk: {
                 const c = node.first_child;
                 if (c.isValid()) {
                     const csz = self.measureNode(c, cs, u);
+                    break :blk cs.constrain(csz);
+                }
+                break :blk cs.constrain(v2(0, 0));
+            },
+            // The child gets loose constraints, otherwise there is nothing to align.
+            .align_box => blk: {
+                const c = node.first_child;
+                if (c.isValid()) {
+                    const csz = self.measureNode(c, layout_mod.BoxConstraints.loose(cs.max_w, cs.max_h), u);
                     break :blk cs.constrain(csz);
                 }
                 break :blk cs.constrain(v2(0, 0));
@@ -1001,7 +1186,42 @@ pub const RetainedTree = struct {
                 const total = layout_mod.solveWrap(max_w, wr.spacing, wr.run_spacing, sizes[0..i], positions[0..i]);
                 break :blk cs.constrain(total);
             },
-            .split, .scroll, .virtual_list, .im_region, .dialog, .overlay_layer => cs.biggest(),
+            .split, .scroll, .virtual_list, .im_region, .dialog, .overlay_layer, .workbench, .tab_strip => cs.biggest(),
+            .host => |h| blk: {
+                const st = self.stateOf(node.key);
+                st.host_avail_w = if (cs.hasBoundedW()) cs.max_w else 0;
+                const w = switch (h.width) {
+                    .px => |px| px,
+                    .fill => if (cs.hasBoundedW()) cs.max_w else h.estimate.x,
+                    .fit => if (st.host_w >= 0) st.host_w else h.estimate.x,
+                };
+                const ht = switch (h.height) {
+                    .px => |px| px,
+                    .fill => if (cs.hasBoundedH()) cs.max_h else h.estimate.y,
+                    .fit => if (st.host_h >= 0) st.host_h else h.estimate.y,
+                };
+                break :blk cs.constrain(v2(w, ht));
+            },
+            .grid => |g| blk: {
+                const cols = @max(g.columns, 1);
+                const total_w = if (cs.hasBoundedW()) cs.max_w else 640;
+                const col_w = gridColumnWidth(total_w, cols, g.gap);
+                var total_h: f32 = 0;
+                var row_h: f32 = 0;
+                var i: u32 = 0;
+                var c = node.first_child;
+                while (c.isValid()) : (i += 1) {
+                    const csz = self.measureNode(c, .{ .min_w = col_w, .max_w = col_w }, u);
+                    if (i > 0 and i % cols == 0) {
+                        total_h += row_h + g.run_gap;
+                        row_h = 0;
+                    }
+                    row_h = @max(row_h, csz.y);
+                    const cn = self.getConst(c) orelse break;
+                    c = cn.next_sibling;
+                }
+                break :blk cs.constrain(v2(total_w, total_h + row_h));
+            },
             .popover => |pop| blk: {
                 const inner_w = if (pop.width) |pw| @max(pw - pop.padding * 2, 40) else 360.0;
                 const inner_cs = layout_mod.BoxConstraints.loose(inner_w, 600);
@@ -1232,6 +1452,56 @@ pub const RetainedTree = struct {
                     @max(rect.w() - cl.padding.horizontal(), 0),
                     @max(rect.h() - cl.padding.vertical(), 0),
                 ));
+            },
+            .grid => |g| {
+                const cols = @max(g.columns, 1);
+                const col_w = gridColumnWidth(rect.w(), cols, g.gap);
+                var y = rect.min.y;
+                var row_start = first_child;
+                while (row_start.isValid()) {
+                    var row_h: f32 = 0;
+                    var c = row_start;
+                    var i: u32 = 0;
+                    while (c.isValid() and i < cols) : (i += 1) {
+                        const cn = self.getConst(c) orelse break;
+                        row_h = @max(row_h, cn.content_size.y);
+                        c = cn.next_sibling;
+                    }
+                    var place = row_start;
+                    i = 0;
+                    while (place.isValid() and i < cols) : (i += 1) {
+                        const cn = self.getConst(place) orelse break;
+                        const x = rect.min.x + @as(f32, @floatFromInt(i)) * (col_w + g.gap);
+                        const next_s = cn.next_sibling;
+                        self.positionNode(place, Rect.xywh(x, y, col_w, cn.content_size.y));
+                        place = next_s;
+                    }
+                    y += row_h + g.run_gap;
+                    row_start = c;
+                }
+            },
+            .workbench => |wb| if (first_child.isValid()) {
+                const regions = workbench_mod.workbenchRegions(rect, wb.state, wb.activities.len > 0);
+                const pane_rects = [_]?Rect{
+                    regions.center,
+                    if (wb.panes.left) regions.left orelse Rect.xywh(0, 0, 0, 0) else null,
+                    if (wb.panes.right) regions.right orelse Rect.xywh(0, 0, 0, 0) else null,
+                    if (wb.panes.bottom) regions.bottom orelse Rect.xywh(0, 0, 0, 0) else null,
+                };
+                var c = first_child;
+                for (pane_rects) |maybe| {
+                    const pane = maybe orelse continue;
+                    if (!c.isValid()) break;
+                    const next_s = (self.getConst(c) orelse break).next_sibling;
+                    _ = self.measureNode(c, layout_mod.BoxConstraints.tight(pane.w(), pane.h()), ui.get());
+                    self.positionNode(c, pane);
+                    c = next_s;
+                }
+            },
+            .tab_strip => |ts| if (first_child.isValid()) {
+                const content = Rect.xywh(rect.min.x, rect.min.y + ts.height, rect.w(), @max(rect.h() - ts.height, 0));
+                _ = self.measureNode(first_child, layout_mod.BoxConstraints.tight(content.w(), content.h()), ui.get());
+                self.positionNode(first_child, content);
             },
             .align_box => |al| if (first_child.isValid()) {
                 const cn = self.getConst(first_child) orelse return;
@@ -1503,11 +1773,47 @@ pub const RetainedTree = struct {
             .container => |ct| {
                 if (ct.bg) |bg| u.dl().rectFilled(r, bg, ct.rounding);
                 if (ct.border) |bd| u.dl().rectStroke(r, bd, ct.rounding, u.theme.border_width);
+                if (ct.border_right) u.dl().line(v2(r.max.x - 0.5, r.min.y), v2(r.max.x - 0.5, r.max.y), p.border, 1);
             },
             .card => |cd| {
-                if (cd.elevated) u.dl().shadow(r, u.theme.radius.lg, p.shadow.fade(0.65), 14, 4);
+                var hover_t: f32 = 0;
+                if (cd.on_click) |cb| {
+                    const hit = self.nodeHit(node.key, r, false, in_overlay, u);
+                    hover_t = u.anim.toggle(node.key, 11, hit.hovered, u.theme.motion.normal);
+                    if (hit.clicked) cb(cd.ctx);
+                }
+                if (cd.elevated) u.dl().shadow(r, u.theme.radius.lg, p.shadow.fade(0.65 + 0.35 * hover_t), 14 + 8 * hover_t, 4 + 4 * hover_t);
                 u.dl().rectFilled(r, cd.background orelse p.surface, u.theme.radius.lg);
-                if (cd.border) u.dl().rectStroke(r, p.border, u.theme.radius.lg, u.theme.border_width);
+                if (cd.border) u.dl().rectStroke(r, Color.mix(p.border, p.accent.withAlpha(0.55), hover_t), u.theme.radius.lg, u.theme.border_width);
+            },
+            .host => |h| self.paintHost(node.key, r, h, in_overlay, u),
+            .workbench => |wb| {
+                const mask = self.hostMask(r, false, in_overlay, u);
+                const saved_input = maskInput(u, mask);
+                const regions = workbench_mod.layoutWorkbench(r, wb.state, wb.activities);
+                if (mask.pointer or mask.keyboard) u.input = saved_input;
+                if (regions.activity_clicked) |id| if (wb.on_activity) |cb| cb(wb.ctx, id);
+                var c = node.first_child;
+                while (c.isValid()) {
+                    const cn = self.getConst(c) orelse break;
+                    const next_s = cn.next_sibling;
+                    if (cn.rect.w() > 0 and cn.rect.h() > 0) self.paintClipped(c, cn.rect, in_overlay, u);
+                    c = next_s;
+                }
+                return;
+            },
+            .tab_strip => |ts| {
+                const mask = self.hostMask(r, false, in_overlay, u);
+                const saved_input = maskInput(u, mask);
+                var action: workbench_mod.TabAction = .none;
+                _ = ts.tabs.drawStrip(r, ts.height, ts.show_new_button, &action);
+                if (mask.pointer or mask.keyboard) u.input = saved_input;
+                if (action != .none) if (ts.on_action) |cb| cb(ts.ctx, action);
+                if (node.first_child.isValid()) {
+                    const cn = self.getConst(node.first_child) orelse return;
+                    self.paintClipped(node.first_child, cn.rect, in_overlay, u);
+                }
+                return;
             },
             .clickable => |cl| {
                 const hit = self.nodeHitCustom(node.key, r, cl.disabled, in_overlay, cl.cursor, u);
@@ -1605,12 +1911,6 @@ pub const RetainedTree = struct {
             .scroll => |sc| {
                 const st = self.stateOf(node.key);
                 const max_y = st.scroll_max_y;
-                if (u.input.mouse_wheel != 0 and r.contains(u.input.mouse_pos) and !self.isInputBlocked(in_overlay, u)) {
-                    st.scroll_target_y = std.math.clamp(st.scroll_target_y - u.input.mouse_wheel * 48.0, 0, max_y);
-                    u.input.mouse_wheel = 0;
-                    if (sc.stick_to_bottom) st.stick_bottom = (max_y - st.scroll_target_y) <= 2.0;
-                    u.anim.markActive();
-                }
                 if (sc.on_near_top) |cb| {
                     if (max_y > 0 and st.scroll_y <= sc.near_top_threshold) {
                         cb(sc.ctx);
@@ -1625,6 +1925,14 @@ pub const RetainedTree = struct {
                 if (node.first_child.isValid()) self.paintNode(node.first_child, u, in_overlay);
                 u.dl().popClip();
                 self.paint_clip = prev_clip;
+
+                // After the children: the innermost scroll area takes the wheel.
+                if (u.input.mouse_wheel != 0 and r.contains(u.input.mouse_pos) and !self.isInputBlocked(in_overlay, u)) {
+                    st.scroll_target_y = std.math.clamp(st.scroll_target_y - u.input.mouse_wheel * 48.0, 0, max_y);
+                    u.input.mouse_wheel = 0;
+                    if (sc.stick_to_bottom) st.stick_bottom = (max_y - st.scroll_target_y) <= 2.0;
+                    u.anim.markActive();
+                }
 
                 if (sc.scrollbar and max_y > 1.0 and st.content_h > 1.0) {
                     const view_h = r.h();
@@ -1890,7 +2198,9 @@ pub const RetainedTree = struct {
             },
             .badge => |bg| {
                 const col = u.theme.tone(bg.tone);
-                u.dl().rectFilled(r, if (bg.solid) col else col.withAlpha(0.16), u.theme.radius.full);
+                const rounding = r.h() * 0.5;
+                u.dl().rectFilled(r, if (bg.solid) col else col.withAlpha(0.16), rounding);
+                if (!bg.solid) u.dl().rectStroke(r, col.withAlpha(0.22), rounding, 1);
                 const fg = if (bg.solid) col.contrastText() else col;
                 const ts = u.renderer.measureText(bg.label, .{ .size = u.theme.type.caption, .weight = .medium }, 0);
                 var tx = r.min.x + 8;
@@ -2095,6 +2405,18 @@ pub const RetainedTree = struct {
         }
     }
 
+    fn paintClipped(self: *RetainedTree, nid: NodeId, clip: Rect, in_overlay: bool, u: *ui.UiContext) void {
+        const prev_clip = self.paint_clip;
+        self.paint_clip = if (prev_clip) |pc| Rect{
+            .min = v2(@max(pc.min.x, clip.min.x), @max(pc.min.y, clip.min.y)),
+            .max = v2(@min(pc.max.x, clip.max.x), @min(pc.max.y, clip.max.y)),
+        } else clip;
+        u.dl().pushClip(clip);
+        self.paintNode(nid, u, in_overlay);
+        u.dl().popClip();
+        self.paint_clip = prev_clip;
+    }
+
     pub fn nodeHit(self: *RetainedTree, key: u64, r: Rect, disabled: bool, in_overlay: bool, u: *ui.UiContext) ui.UiContext.HitResult {
         return self.nodeHitCustom(key, r, disabled, in_overlay, .hand, u);
     }
@@ -2116,6 +2438,7 @@ pub const RetainedTree = struct {
             if (u.input.mouse_pressed) {
                 self.active_key = key;
                 self.focus.focused_key = key;
+                u.focused_id = 0;
             }
         }
         const held = !disabled and !blocked and self.active_key == key and u.input.mouse_down;
@@ -2123,6 +2446,11 @@ pub const RetainedTree = struct {
         return .{ .id = key, .hovered = hovered, .held = held, .clicked = clicked, .focused = self.focus.focused_key == key };
     }
 };
+
+fn gridColumnWidth(total: f32, columns: u32, gap: f32) f32 {
+    const n: f32 = @floatFromInt(columns);
+    return @max((total - gap * (n - 1)) / n, 0);
+}
 
 fn controlPadX(size: widgets.ControlSize) f32 {
     return switch (size) {

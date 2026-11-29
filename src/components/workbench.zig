@@ -210,6 +210,42 @@ pub const WorkbenchRegions = struct {
     activity_clicked: ?u32 = null,
 };
 
+/// The zone rectangles `layoutWorkbench` will use, without drawing or changing
+/// `st` (the retained workbench node positions its children with this).
+pub fn workbenchRegions(bounds: Rect, st: *const WorkbenchState, has_activity_bar: bool) WorkbenchRegions {
+    const act_w: f32 = if (has_activity_bar) 48 else 0;
+    var rem_x = bounds.min.x + act_w;
+    var rem_w = @max(bounds.w() - act_w, 100);
+
+    var left_r: ?Rect = null;
+    if (st.show_left) {
+        const w = std.math.clamp(st.left_width, 160, @max(rem_w * 0.45, 180));
+        left_r = Rect.xywh(rem_x, bounds.min.y, w, bounds.h());
+        rem_x += w;
+        rem_w -= w;
+    }
+    var right_r: ?Rect = null;
+    if (st.show_right) {
+        const w = std.math.clamp(st.right_width, 180, @max(rem_w * 0.45, 200));
+        right_r = Rect.xywh(bounds.max.x - w, bounds.min.y, w, bounds.h());
+        rem_w -= w;
+    }
+    var center_h = bounds.h();
+    var bottom_r: ?Rect = null;
+    if (st.show_bottom) {
+        const h = std.math.clamp(st.bottom_height, 90, @max(bounds.h() * 0.55, 120));
+        center_h -= h;
+        bottom_r = Rect.xywh(rem_x, bounds.max.y - h, rem_w, h);
+    }
+    return .{
+        .activity = Rect.xywh(bounds.min.x, bounds.min.y, act_w, bounds.h()),
+        .left = left_r,
+        .right = right_r,
+        .bottom = bottom_r,
+        .center = Rect.xywh(rem_x, bounds.min.y, rem_w, @max(center_h, 60)),
+    };
+}
+
 /// Computes and renders the chrome of a 5-zone IDE workbench inside `bounds`,
 /// returning exact rectangles for each visible zone.
 ///
@@ -334,6 +370,26 @@ pub fn layoutWorkbench(bounds: Rect, st: *WorkbenchState, activities: []const Ac
         .center = Rect.xywh(rem_x, bounds.min.y, rem_w, @max(center_h, 60)),
         .activity_clicked = act_clicked,
     };
+}
+
+test "workbenchRegions matches the zones layoutWorkbench draws" {
+    const gpa = std.testing.allocator;
+    var u = ui.UiContext.init(gpa, undefined, @import("../theme.zig").presets.midnight);
+    defer u.deinit();
+    const prev_ctx = ui.ctx;
+    ui.ctx = &u;
+    defer ui.ctx = prev_ctx;
+    u.pushBox(.{ .origin_x = 0, .origin_y = 0, .avail_w = 1200, .cursor_x = 0, .cursor_y = 0, .max_x = 0, .max_y = 0 });
+
+    const bounds = Rect.xywh(0, 40, 1200, 700);
+    var st: WorkbenchState = .{ .show_right = true, .left_width = 900 };
+    const predicted = workbenchRegions(bounds, &st, false);
+    const drawn = layoutWorkbench(bounds, &st, &.{});
+
+    try std.testing.expectEqual(drawn.left.?, predicted.left.?);
+    try std.testing.expectEqual(drawn.right.?, predicted.right.?);
+    try std.testing.expectEqual(drawn.bottom.?, predicted.bottom.?);
+    try std.testing.expectEqual(drawn.center, predicted.center);
 }
 
 test "TabWorkspace add, switch, and close" {

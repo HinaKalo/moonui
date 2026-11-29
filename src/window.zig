@@ -98,6 +98,8 @@ pub const WindowOptions = struct {
     icon_resource: ?u16 = null,
     on_frame_start: ?*const fn () void = null,
     on_close: ?*const fn (WindowId) bool = null,
+    /// Called with the window's user context when it is destroyed.
+    on_destroy: ?*const fn (?*anyopaque) void = null,
 };
 
 pub const FrameCallback = *const fn (?*anyopaque, WindowId) void;
@@ -152,6 +154,7 @@ pub const ManagedWindow = struct {
         _ = win32.DestroyWindow(self.hwnd);
         self.ui_ctx.deinit();
         self.renderer.deinit();
+        if (self.opts.on_destroy) |cb| cb(self.user_ctx);
     }
 };
 

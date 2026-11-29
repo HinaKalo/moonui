@@ -6,6 +6,7 @@ pub const tree = @import("tree.zig");
 pub const dsl = @import("dsl.zig");
 pub const text_input = @import("text_input.zig");
 pub const chat = @import("chat.zig");
+pub const hosted = @import("hosted.zig");
 
 pub const Signal = signal.Signal;
 pub const BoxConstraints = layout.BoxConstraints;
@@ -29,6 +30,10 @@ pub const BuildContext = dsl.BuildContext;
 pub const el = dsl.el;
 pub const runApp = dsl.runApp;
 pub const mountRetained = dsl.mountRetained;
+pub const openWindow = dsl.openWindow;
+pub const KeyEvent = tree.KeyEvent;
+pub const PointerEvent = tree.PointerEvent;
+pub const TabAction = @import("../components/workbench.zig").TabAction;
 
 pub const key = dsl.key;
 pub const keyIdx = dsl.keyIdx;
@@ -53,4 +58,5 @@ test {
     _ = dsl;
     _ = text_input;
     _ = chat;
+    _ = hosted;
 }

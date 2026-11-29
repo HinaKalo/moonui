@@ -232,15 +232,16 @@ pub fn select(items: []const []const u8, index: anytype, o: struct {
         placeholder: [:0]const u8,
         ctx: ?*anyopaque,
         on_change: ?IndexHandler,
+        width: ?f32,
         fn draw(self: *const @This(), r: Rect) void {
             var i = self.index.get();
-            if (widgets.select("##select", self.items, &i, .{ .width = .{ .px = r.w() }, .size = self.size, .placeholder = self.placeholder })) {
+            if (widgets.select("##select", self.items, &i, .{ .width = .{ .px = self.width orelse r.w() }, .size = self.size, .placeholder = self.placeholder })) {
                 self.index.set(i);
                 if (self.on_change) |cb| cb(self.ctx, i);
             }
         }
     };
-    return host(P{ .items = dupeLabels(items), .index = .of(index), .size = o.size, .placeholder = dupeZ(o.placeholder), .ctx = o.ctx, .on_change = o.on_change }, .{
+    return host(P{ .items = dupeLabels(items), .index = .of(index), .size = o.size, .placeholder = dupeZ(o.placeholder), .ctx = o.ctx, .on_change = o.on_change, .width = o.width }, .{
         .key = o.key,
         .width = fixed(o.width),
         .height = .{ .px = o.size.height() },
@@ -270,6 +271,7 @@ pub fn sliderField(lbl: []const u8, value: anytype, min_v: f32, max_v: f32, o: s
         disabled: bool,
         ctx: ?*anyopaque,
         on_change: ?FloatHandler,
+        width: ?f32,
         fn draw(self: *const @This(), r: Rect) void {
             var v = self.value.get();
             if (widgets.slider(self.label, &v, self.min, self.max, .{
@@ -277,7 +279,7 @@ pub fn sliderField(lbl: []const u8, value: anytype, min_v: f32, max_v: f32, o: s
                 .decimals = self.decimals,
                 .suffix = self.suffix,
                 .disabled = self.disabled,
-                .width = .{ .px = r.w() },
+                .width = .{ .px = self.width orelse r.w() },
             })) {
                 self.value.set(v);
                 if (self.on_change) |cb| cb(self.ctx, v);
@@ -295,6 +297,7 @@ pub fn sliderField(lbl: []const u8, value: anytype, min_v: f32, max_v: f32, o: s
         .disabled = o.disabled,
         .ctx = o.ctx,
         .on_change = o.on_change,
+        .width = o.width,
     }, .{ .key = o.key, .width = fixed(o.width), .estimate = v2(240, 44) });
 }
 
@@ -316,13 +319,14 @@ pub fn sliderIntField(lbl: []const u8, value: anytype, min_v: i32, max_v: i32, o
         disabled: bool,
         ctx: ?*anyopaque,
         on_change: ?IntHandler,
+        width: ?f32,
         fn draw(self: *const @This(), r: Rect) void {
             var v = self.value.get();
             const before = v;
             _ = widgets.sliderInt(self.label, &v, self.min, self.max, .{
                 .step = @floatFromInt(self.step),
                 .disabled = self.disabled,
-                .width = .{ .px = r.w() },
+                .width = .{ .px = self.width orelse r.w() },
             });
             if (v != before) {
                 self.value.set(v);
@@ -339,6 +343,7 @@ pub fn sliderIntField(lbl: []const u8, value: anytype, min_v: i32, max_v: i32, o
         .disabled = o.disabled,
         .ctx = o.ctx,
         .on_change = o.on_change,
+        .width = o.width,
     }, .{ .key = o.key, .width = fixed(o.width), .estimate = v2(240, 44) });
 }
 
