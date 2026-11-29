@@ -841,6 +841,9 @@ pub const RetainedTree = struct {
         const node = self.getConst(nid) orelse return;
         switch (node.payload) {
             .dialog => self.has_modal_overlay = true,
+            .host => |h| if (h.modal) {
+                self.has_modal_overlay = true;
+            },
             .popover => {
                 if (self.shield_count < self.shield_rects.len) {
                     self.shield_rects[self.shield_count] = node.rect;
@@ -892,8 +895,9 @@ pub const RetainedTree = struct {
             if (sr.contains(mouse)) pointer = true;
         }
         const own_popup = u.open_popup_id != 0 and r.contains(u.popup_anchor.center()) and u.popup_rect.contains(mouse);
+        // Only over a scrolled-away part: elsewhere a drag must keep its input.
         if (self.paint_clip) |clip| {
-            if (!clip.contains(mouse) and !own_popup) pointer = true;
+            if (r.contains(mouse) and !clip.contains(mouse) and !own_popup) pointer = true;
         }
         return .{ .pointer = pointer, .keyboard = self.has_modal_overlay };
     }
@@ -2633,6 +2637,22 @@ test "RetainedTree state pointers stay valid while new states are added" {
 
     try std.testing.expectEqual(first, tree.stateOf(1));
     try std.testing.expectEqual(@as(f32, 42), first.scroll_y);
+}
+
+test "a modal host blocks the nodes painted before it" {
+    var tree = RetainedTree.init(std.testing.allocator);
+    defer tree.deinit();
+    const Noop = struct {
+        fn paint(_: *anyopaque, _: Rect) void {}
+    };
+    var dummy: u8 = 0;
+    const root_id = try tree.allocNode(1, .root);
+    const host_id = try tree.allocNode(2, .{ .host = .{ .ctx = &dummy, .paint = Noop.paint, .modal = true } });
+    tree.appendChild(root_id, host_id);
+    tree.root_id = root_id;
+
+    tree.collectOverlays(root_id);
+    try std.testing.expect(tree.has_modal_overlay);
 }
 
 test "RetainedTree delivers a click when press and release are in separate frames" {
