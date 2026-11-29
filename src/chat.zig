@@ -296,7 +296,7 @@ pub const ComposerOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.composer`. See docs/immediate-mode-deprecation.md.
 pub fn Composer(comptime capacity: usize) type {
     return struct {
         const Self = @This();

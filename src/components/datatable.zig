@@ -93,7 +93,7 @@ pub const DataGridState = struct {
 pub const CellTextFn = *const fn (?*anyopaque, usize, usize, []u8) []const u8;
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.dataGrid`. See docs/immediate-mode-deprecation.md.
 pub fn dataGrid(
     id_str: []const u8,
     rect: Rect,

@@ -85,7 +85,7 @@ pub const TabWorkspace = struct {
     /// Draws the tab strip inside `strip_rect` and returns the workspace content rect below it.
     ///
     /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-    /// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+    /// Use `el.tabWorkspace`. See docs/immediate-mode-deprecation.md.
     pub fn drawStrip(self: *TabWorkspace, area_rect: Rect, strip_h: f32, show_new_btn: bool, out_action: ?*TabAction) Rect {
         const u = ui.get();
         const p = &u.theme.palette;
@@ -250,7 +250,7 @@ pub fn workbenchRegions(bounds: Rect, st: *const WorkbenchState, has_activity_ba
 /// returning exact rectangles for each visible zone.
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.workbench`. See docs/immediate-mode-deprecation.md.
 pub fn layoutWorkbench(bounds: Rect, st: *WorkbenchState, activities: []const ActivityItem) WorkbenchRegions {
     const u = ui.get();
     const p = &u.theme.palette;

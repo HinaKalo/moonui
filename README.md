@@ -26,7 +26,6 @@ zig build test                                  # Run all unit tests
 ```powershell
 zig build new -- ..\my-app --name my-app --template workbench
 # Templates: minimal | declarative | workbench | dashboard | utility
-# Only `declarative` uses the retained API; the others still use deprecated immediate mode.
 cd ..\my-app
 zig build run
 ```
@@ -35,7 +34,7 @@ zig build run
 
 Use the **Declarative / Retained Widget Tree** (`el.*`, `BoxConstraints`, `Signal(T)`, event bubbling, `FocusManager` Tab navigation, and `DragDropManager`).
 
-> **Immediate mode is deprecated.** `ui.run`, `ui.button(...)` and the rest of the immediate-mode API are not recommended for new code. They keep working for now and will be removed in a future release, leaving retained mode only. The retained layer does not cover every widget yet; see [the deprecation and migration notes](docs/immediate-mode-deprecation.md).
+> **Immediate mode is deprecated.** `ui.run`, `ui.button(...)` and the rest of the immediate-mode API are not recommended for new code. They keep working for now and will be removed in a future release, leaving retained mode only. Examples and scaffold templates already use the retained API; see [the deprecation and migration notes](docs/immediate-mode-deprecation.md).
 
 ```zig
 const ui = @import("moonui");
@@ -72,8 +71,8 @@ fn build(cx: *ui.retained.BuildContext, s: *State) ui.retained.Node {
 
 ## What's included in MoonUI 2.0
 
-- **Multi-Window & Win11 Native Chrome**: Shared `GraphicsDevice` across arbitrary OS windows (`openWindow`, `WindowKind`, modal/tool/popup), frameless custom titlebars with native **Win11 Snap Layouts**, **Mica / Mica Alt / Acrylic** backdrops, per-monitor DPI scaling, multi-monitor enumeration, system dark-mode/accent synchronization, and process-private font loading.
-- **Declarative Retained UI Layer (`moonui.retained` / `moonui.el`)**: `Signal(T)`, `BoxConstraints` single-pass solvers (`Flex`, `Wrap`, `Stack`, `SplitPane`, `ScrollView`, `VirtualList`), `Capture -> Target -> Bubble` event propagation, `FocusManager` (`Tab`/`Shift+Tab` + focus traps), internal `DragDropManager`, `StyleStack`, `Density` modes, and JSON theme serialization.
+- **Multi-Window & Win11 Native Chrome**: Shared `GraphicsDevice` across arbitrary OS windows (`openRetainedWindow`, `WindowKind`, modal/tool/popup), frameless custom titlebars with native **Win11 Snap Layouts**, **Mica / Mica Alt / Acrylic** backdrops, per-monitor DPI scaling, multi-monitor enumeration, system dark-mode/accent synchronization, and process-private font loading.
+- **Declarative Retained UI Layer (`moonui.retained` / `moonui.el`)**: `Signal(T)`, `BoxConstraints` single-pass solvers (`Flex`, `Wrap`, `Stack`, `SplitPane`, `ScrollView`, `VirtualList`), `Capture -> Target -> Bubble` event propagation, `FocusManager` (`Tab`/`Shift+Tab` + focus traps), internal `DragDropManager`, `StyleStack`, `Density` modes, and JSON theme serialization. `el.*` covers forms, navigation, grids and sidebars, dialogs and menus, chat, and every workbench component below.
 - **Windows OS Integration Suite (`moonui.os.*`)**:
   - `os.dialog`: COM `IFileOpenDialog`/`IFileSaveDialog` (`openFile`, `openFiles`, `pickFolder`, `saveFile`) & `TaskDialogIndirect`/`MessageBoxW`.
   - `os.fs`: `KnownFolder` paths, `revealInExplorer`, Recycle Bin (`moveToRecycleBin`), file associations, directory listing.

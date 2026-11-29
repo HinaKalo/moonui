@@ -160,7 +160,7 @@ pub fn label(str: []const u8) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.link`. See docs/immediate-mode-deprecation.md.
 pub fn link(lbl: [:0]const u8) bool {
     const u = ui.get();
     const vis = ui.UiContext.visibleLabel(lbl);
@@ -175,7 +175,7 @@ pub fn link(lbl: [:0]const u8) bool {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.kbd`. See docs/immediate-mode-deprecation.md.
 pub fn kbd(str: []const u8) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -455,7 +455,7 @@ pub fn checkbox(lbl: [:0]const u8, value: *bool) bool {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.radio`. See docs/immediate-mode-deprecation.md.
 pub fn radio(lbl: [:0]const u8, selected: bool) bool {
     const u = ui.get();
     const vis = ui.UiContext.visibleLabel(lbl);
@@ -484,7 +484,7 @@ pub fn radio(lbl: [:0]const u8, selected: bool) bool {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.radioGroup`. See docs/immediate-mode-deprecation.md.
 pub fn radioGroup(id_str: [:0]const u8, comptime E: type, value: *E, o: struct {
     labels: ?[]const [:0]const u8 = null,
     horizontal: bool = false,
@@ -520,7 +520,7 @@ pub const SliderOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// Use `el.slider` (it does not draw the label or value). See docs/immediate-mode-deprecation.md.
+/// Use `el.slider` (`.labeled = true` draws the label and value). See docs/immediate-mode-deprecation.md.
 pub fn slider(lbl: [:0]const u8, value: *f32, min: f32, max: f32, o: SliderOptions) bool {
     const u = ui.get();
     const vis = ui.UiContext.visibleLabel(lbl);
@@ -601,7 +601,7 @@ pub fn slider(lbl: [:0]const u8, value: *f32, min: f32, max: f32, o: SliderOptio
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// Use `el.sliderInt`. See docs/immediate-mode-deprecation.md.
+/// Use `el.sliderInt` (`.label` draws the name and value). See docs/immediate-mode-deprecation.md.
 pub fn sliderInt(lbl: [:0]const u8, value: *i32, min: i32, max: i32, o: SliderOptions) bool {
     var f: f32 = @floatFromInt(value.*);
     var oo = o;
@@ -1211,7 +1211,7 @@ pub fn segmented(id_str: [:0]const u8, items: []const [:0]const u8, index: *usiz
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.tabs`. See docs/immediate-mode-deprecation.md.
 pub fn tabs(id_str: [:0]const u8, items: []const [:0]const u8, index: *usize) bool {
     if (items.len == 0) return false;
     const u = ui.get();
@@ -1267,7 +1267,7 @@ pub const SelectOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.select`. See docs/immediate-mode-deprecation.md.
 pub fn select(lbl: [:0]const u8, items: []const [:0]const u8, index: *usize, o: SelectOptions) bool {
     const u = ui.get();
     const t = &u.theme;
@@ -1390,7 +1390,7 @@ pub fn progress(id_str: [:0]const u8, value: f32, o: ProgressOptions) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.progressIndeterminate`. See docs/immediate-mode-deprecation.md.
 pub fn progressIndeterminate(o: ProgressOptions) void {
     const u = ui.get();
     const t = &u.theme;
@@ -1592,7 +1592,7 @@ pub const SparklineOptions = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.sparkline`. See docs/immediate-mode-deprecation.md.
 pub fn sparkline(values: []const f32, o: SparklineOptions) void {
     const u = ui.get();
     const w = o.width.resolve(120);
@@ -1630,7 +1630,7 @@ pub fn sparkline(values: []const f32, o: SparklineOptions) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.stat`. See docs/immediate-mode-deprecation.md.
 pub fn stat(lbl: []const u8, value: []const u8, delta_pct: ?f32) void {
     text(lbl, .{ .size = .label, .weight = .medium, .ink = .muted });
     ui.get().box().cursor_y -= 4;

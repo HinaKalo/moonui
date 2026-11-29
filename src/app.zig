@@ -86,7 +86,7 @@ pub fn currentWindowId() WindowId {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `openRetainedWindow`. See docs/immediate-mode-deprecation.md.
 pub fn openWindow(opts: WindowOptions, state_ptr: anytype, comptime frame_fn: fn (@TypeOf(state_ptr)) void) !WindowId {
     const wm = window_mod.activeManager() orelse return error.NoActiveApp;
     const Ptr = @TypeOf(state_ptr);
@@ -100,7 +100,7 @@ pub fn openWindow(opts: WindowOptions, state_ptr: anytype, comptime frame_fn: fn
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `openRetainedWindow`. See docs/immediate-mode-deprecation.md.
 pub fn openWindowEx(opts: WindowOptions, state_ptr: anytype, comptime frame_fn: fn (@TypeOf(state_ptr), WindowId) void) !WindowId {
     const wm = window_mod.activeManager() orelse return error.NoActiveApp;
     const Ptr = @TypeOf(state_ptr);

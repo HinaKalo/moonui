@@ -33,7 +33,7 @@ pub fn niceMax(raw_max: f32) f32 {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.lineChart`. See docs/immediate-mode-deprecation.md.
 pub fn lineChart(id_str: []const u8, rect: Rect, series: []const Series, o: ChartOptions) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -143,7 +143,7 @@ pub fn lineChart(id_str: []const u8, rect: Rect, series: []const Series, o: Char
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.barChart`. See docs/immediate-mode-deprecation.md.
 pub fn barChart(rect: Rect, labels: []const []const u8, values: []const f32, bar_color: Color) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -183,7 +183,7 @@ pub const PieSlice = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.donutChart`. See docs/immediate-mode-deprecation.md.
 pub fn donutChart(rect: Rect, slices: []const PieSlice, thickness: f32) void {
     const u = ui.get();
     const p = &u.theme.palette;

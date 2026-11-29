@@ -83,7 +83,7 @@ fn inspectorWindowFrame(st: *InspectorState) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.inspector`. See docs/immediate-mode-deprecation.md.
 pub fn drawDocked(rect: Rect, st: *InspectorState, tree: ?*retained.RetainedTree) void {
     st.target_tree = tree;
     drawPanel(rect, st, tree, true);

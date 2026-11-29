@@ -33,7 +33,7 @@ pub const CanvasState = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.zoomCanvas`. See docs/immediate-mode-deprecation.md.
 pub fn beginCanvas(id_str: []const u8, rect: Rect, st: *CanvasState) void {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -84,7 +84,7 @@ pub fn beginCanvas(id_str: []const u8, rect: Rect, st: *CanvasState) void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.zoomCanvas`. See docs/immediate-mode-deprecation.md.
 pub fn endCanvas() void {
     const u = ui.get();
     u.dl().popTransform();
@@ -92,7 +92,7 @@ pub fn endCanvas() void {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.imageViewer`. See docs/immediate-mode-deprecation.md.
 pub fn imageViewer(id_str: []const u8, rect: Rect, image_id: u32, img_w: f32, img_h: f32, st: *CanvasState) void {
     const u = ui.get();
     const p = &u.theme.palette;

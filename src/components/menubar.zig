@@ -39,7 +39,7 @@ pub const MenuBarState = struct {
 /// Returns the chosen `MenuEntry.id` (> 0) or null.
 ///
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.menuBar`. See docs/immediate-mode-deprecation.md.
 pub fn menuBar(bar_rect: Rect, menus: []const TopMenu, state: *MenuBarState) ?u32 {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -217,7 +217,7 @@ pub const TitleBarResult = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.titleBar`. See docs/immediate-mode-deprecation.md.
 pub fn titleBar(opts: TitleBarOptions) TitleBarResult {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -309,7 +309,7 @@ pub const ToolBarItem = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.toolBar`. See docs/immediate-mode-deprecation.md.
 pub fn toolBar(bar_rect: Rect, items: []const ToolBarItem) ?u32 {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -350,7 +350,7 @@ pub fn toolBar(bar_rect: Rect, items: []const ToolBarItem) ?u32 {
 }
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.breadcrumbBar`. See docs/immediate-mode-deprecation.md.
 pub fn breadcrumbBar(rect: Rect, segments: []const []const u8) ?usize {
     const u = ui.get();
     const p = &u.theme.palette;
@@ -382,7 +382,7 @@ pub const StatusSegment = struct {
 };
 
 /// Deprecated: immediate-mode API, kept stable for now, to be removed in a future release.
-/// No retained-mode replacement yet. See docs/immediate-mode-deprecation.md.
+/// Use `el.statusBar`. See docs/immediate-mode-deprecation.md.
 pub fn statusBar(rect: Rect, segments: []const StatusSegment) void {
     const u = ui.get();
     const p = &u.theme.palette;
