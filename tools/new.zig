@@ -64,42 +64,50 @@ const tpl_zon =
 const tpl_minimal =
     \\const std = @import("std");
     \\const ui = @import("moonui");
+    \\const el = ui.el;
     \\
     \\const State = struct {
     \\    count: u32 = 0,
     \\    dark: bool = true,
+    \\
+    \\    fn from(raw: ?*anyopaque) *State {
+    \\        return @ptrCast(@alignCast(raw.?));
+    \\    }
+    \\    fn onClick(raw: ?*anyopaque) void {
+    \\        from(raw).count += 1;
+    \\    }
+    \\    fn onReset(raw: ?*anyopaque) void {
+    \\        from(raw).count = 0;
+    \\    }
+    \\    fn onTheme(_: ?*anyopaque, dark: bool) void {
+    \\        ui.setTheme(if (dark) ui.themes.midnight else ui.themes.daylight);
+    \\    }
     \\};
     \\
     \\pub fn main() !void {
     \\    var state: State = .{};
-    \\    try ui.run(.{
+    \\    try ui.runApp(.{
     \\        .title = "@NAME@",
     \\        .width = 960,
     \\        .height = 640,
-    \\    }, &state, frame);
+    \\    }, &state, build);
     \\}
     \\
-    \\fn frame(s: *State) void {
-    \\    ui.beginMain(.{ .max_width = 720 });
-    \\    defer ui.endMain();
-    \\
-    \\    ui.pageHeader("@NAME@", "Built with pure Zig + Direct2D + DirectComposition + DirectWrite.");
-    \\    ui.space(.lg);
-    \\
-    \\    ui.beginCard("welcome", .{});
-    \\    ui.section("Counter", "Zero Dear ImGui, zero C/C++ dependencies.");
-    \\    ui.beginRow(.sm);
-    \\    if (ui.button("Click me", .{ .variant = .primary, .icon = .sparkles })) s.count += 1;
-    \\    ui.next();
-    \\    if (ui.button("Reset", .{ .variant = .outline })) s.count = 0;
-    \\    ui.endRow();
-    \\    ui.space(.sm);
-    \\    ui.text(ui.fmt("Clicked {d} times", .{s.count}), .{ .ink = .muted });
-    \\    ui.space(.sm);
-    \\    if (ui.toggle("Dark mode", &s.dark)) {
-    \\        ui.setTheme(if (s.dark) ui.themes.midnight else ui.themes.daylight);
-    \\    }
-    \\    _ = ui.endCard();
+    \\fn build(cx: *ui.retained.BuildContext, s: *State) ui.retained.Node {
+    \\    return el.scrollView(.{}, &.{el.alignBox(.top_center, &.{el.constrainedBox(.{ .max_width = 784 }, &.{
+    \\        el.padding(ui.retained.EdgeInsets.all(32), &.{el.column(.{ .gap = 16 }, &.{
+    \\            el.pageHeader("@NAME@", "Built with pure Zig + Direct2D + DirectComposition + DirectWrite."),
+    \\            el.card(.{ .padding = 20 }, &.{el.column(.{ .gap = 10 }, &.{
+    \\                el.section("Counter", "Zero Dear ImGui, zero C/C++ dependencies."),
+    \\                el.row(.{ .gap = 8 }, &.{
+    \\                    el.button("Click me", .{ .variant = .primary, .icon = .sparkles, .ctx = s, .on_click = State.onClick }),
+    \\                    el.button("Reset", .{ .variant = .outline, .ctx = s, .on_click = State.onReset }),
+    \\                }),
+    \\                el.text(cx.fmt("Clicked {d} times", .{s.count}), .{ .muted = true }),
+    \\                el.toggle("Dark mode", &s.dark, .{ .ctx = s, .on_change = State.onTheme }),
+    \\            })}),
+    \\        })}),
+    \\    })})});
     \\}
     \\
 ;
@@ -162,6 +170,7 @@ const tpl_declarative =
 const tpl_workbench =
     \\const std = @import("std");
     \\const ui = @import("moonui");
+    \\const el = ui.el;
     \\const cmp = ui.components;
     \\
     \\const State = struct {
@@ -186,24 +195,35 @@ const tpl_workbench =
     \\        self.registry = ui.CommandRegistry.init(gpa);
     \\        self.registry.register(.{ .id = "quit", .title = "Exit Application", .category = "App", .exec_fn = onQuit }) catch {};
     \\    }
+    \\
+    \\    fn from(raw: ?*anyopaque) *State {
+    \\        return @ptrCast(@alignCast(raw.?));
+    \\    }
     \\    fn onQuit(_: ?*anyopaque) void {
     \\        ui.quit();
+    \\    }
+    \\    fn onSearch(raw: ?*anyopaque) void {
+    \\        from(raw).palette.open = true;
+    \\    }
+    \\    fn onMenu(raw: ?*anyopaque, id: u32) void {
+    \\        if (id == 1) from(raw).palette.open = true;
+    \\        if (id == 2) ui.quit();
     \\    }
     \\};
     \\
     \\pub fn main() !void {
     \\    var state: State = .{};
-    \\    try ui.run(.{
+    \\    try ui.runApp(.{
     \\        .title = "@NAME@",
     \\        .width = 1360,
     \\        .height = 860,
     \\        .kind = .frameless,
     \\        .backdrop = .mica,
     \\        .theme = ui.fluent_dark,
-    \\    }, &state, frame);
+    \\    }, &state, build);
     \\}
     \\
-    \\fn frame(s: *State) void {
+    \\fn build(_: *ui.retained.BuildContext, s: *State) ui.retained.Node {
     \\    s.ensureInit();
     \\    const u = ui.get();
     \\    if (u.input.ctrl_down and u.input.isKeyPressed(.k)) s.palette.open = !s.palette.open;
@@ -214,34 +234,33 @@ const tpl_workbench =
     \\        .{ .id = 2, .label = "Exit", .shortcut = "Alt+F4", .icon = .logout },
     \\    };
     \\    const menus = [_]cmp.menubar.TopMenu{.{ .label = "File", .items = &file_items }};
-    \\    const tb = cmp.menubar.titleBar(.{ .title = "@NAME@", .menus = &menus, .menu_state = &s.menu });
-    \\    if (tb.search_clicked or tb.menu_id == 1) s.palette.open = true;
-    \\    if (tb.menu_id == 2) ui.quit();
-    \\
-    \\    const body = ui.Rect.xywh(0, tb.rect.max.y, u.viewport.x, @max(u.viewport.y - tb.rect.max.y - 26, 60));
-    \\    const acts = [_]cmp.workbench.ActivityItem{
+    \\    const activities = [_]cmp.workbench.ActivityItem{
     \\        .{ .id = 0, .icon = .folder, .tooltip = "Explorer" },
     \\        .{ .id = 1, .icon = .search, .tooltip = "Search" },
     \\    };
-    \\    const regions = cmp.workbench.layoutWorkbench(body, &s.wb, &acts);
-    \\
-    \\    if (regions.left) |lr| {
-    \\        const child = [_]cmp.treeview.TreeNode{.{ .id = 2, .label = "main.zig", .icon = .file_code }};
-    \\        const roots = [_]cmp.treeview.TreeNode{.{ .id = 1, .label = "src", .icon = .folder, .children = &child }};
-    \\        _ = cmp.treeview.treeView("##wb_tree", lr.expand(-4), &roots, &s.tree);
-    \\    }
-    \\    const content = s.tabs.drawStrip(regions.center, 34, false, null);
-    \\    _ = cmp.code_editor.codeEditor("##wb_ed", content.expand(-4), &s.editor);
-    \\    if (regions.bottom) |br| {
-    \\        u.dl().text(ui.v2(br.min.x + 12, br.min.y + 10), u.theme.palette.text_muted, "Output: Ready.", .{ .size = 12, .mono = true }, 0);
-    \\    }
-    \\
-    \\    const segs = [_]cmp.menubar.StatusSegment{
+    \\    const files = [_]cmp.treeview.TreeNode{.{ .id = 2, .label = "main.zig", .icon = .file_code }};
+    \\    const roots = [_]cmp.treeview.TreeNode{.{ .id = 1, .label = "src", .icon = .folder, .children = &files }};
+    \\    const status = [_]cmp.menubar.StatusSegment{
     \\        .{ .text = "Ready", .icon = .circle_check, .tone = .success },
     \\        .{ .text = "UTF-8", .right_align = true },
     \\    };
-    \\    cmp.menubar.statusBar(ui.Rect.xywh(0, u.viewport.y - 26, u.viewport.x, 26), &segs);
-    \\    _ = cmp.command.commandPalette(&s.registry, &s.palette);
+    \\
+    \\    return el.stack(&.{
+    \\        el.column(.{ .gap = 0 }, &.{
+    \\            el.titleBar(.{ .title = "@NAME@", .menus = &menus, .menu_state = &s.menu, .ctx = s, .on_menu = State.onMenu, .on_search = State.onSearch }),
+    \\            el.expanded(1, &.{el.workbench(.{
+    \\                .state = &s.wb,
+    \\                .activities = &activities,
+    \\                .center = el.tabWorkspace(.{ .tabs = &s.tabs }, &.{
+    \\                    el.padding(ui.retained.EdgeInsets.all(4), &.{el.codeEditor(.{ .key = ui.retained.key("editor"), .state = &s.editor })}),
+    \\                }),
+    \\                .left = el.treeView(.{ .key = ui.retained.key("explorer"), .state = &s.tree, .roots = &roots }),
+    \\                .bottom = el.padding(ui.retained.EdgeInsets.all(12), &.{el.text("Output: Ready.", .{ .size = 12, .mono = true, .muted = true })}),
+    \\            })}),
+    \\            el.statusBar(&status, .{}),
+    \\        }),
+    \\        el.commandPalette(.{ .registry = &s.registry, .state = &s.palette }),
+    \\    });
     \\}
     \\
 ;
@@ -249,15 +268,21 @@ const tpl_workbench =
 const tpl_dashboard =
     \\const std = @import("std");
     \\const ui = @import("moonui");
+    \\const el = ui.el;
     \\const cmp = ui.components;
     \\
     \\const State = struct {
     \\    grid: ?ui.DataGridState = null,
+    \\    columns: [3]cmp.datatable.Column = .{
+    \\        .{ .title = "ID", .width = 90 },
+    \\        .{ .title = "Service", .width = 240 },
+    \\        .{ .title = "Load", .width = 120, .align_h = .right },
+    \\    },
     \\};
     \\
     \\pub fn main() !void {
     \\    var state: State = .{};
-    \\    try ui.run(.{ .title = "@NAME@ Dashboard", .width = 1280, .height = 820 }, &state, frame);
+    \\    try ui.runApp(.{ .title = "@NAME@ Dashboard", .width = 1280, .height = 820 }, &state, build);
     \\}
     \\
     \\fn cellText(_: ?*anyopaque, row: usize, col: usize, buf: []u8) []const u8 {
@@ -268,28 +293,19 @@ const tpl_dashboard =
     \\    };
     \\}
     \\
-    \\fn frame(s: *State) void {
+    \\fn build(_: *ui.retained.BuildContext, s: *State) ui.retained.Node {
     \\    if (s.grid == null) s.grid = ui.DataGridState.init(std.heap.page_allocator);
-    \\    const u = ui.get();
-    \\    ui.beginMain(.{ .max_width = 1120 });
-    \\    defer ui.endMain();
     \\
-    \\    ui.pageHeader("@NAME@ Analytics", "Real-time telemetry & virtualized grid");
-    \\    ui.space(.md);
+    \\    const values = [_]f32{ 24, 38, 31, 52, 64, 58, 79, 86 };
+    \\    const series = [_]cmp.charts.Series{.{ .name = "Throughput", .values = &values, .color = ui.palette().accent, .fill_area = true }};
     \\
-    \\    const vals = [_]f32{ 24, 38, 31, 52, 64, 58, 79, 86 };
-    \\    const ser = [_]cmp.charts.Series{.{ .name = "Throughput", .values = &vals, .color = u.theme.palette.accent, .fill_area = true }};
-    \\    const cr = u.allocRect(ui.v2(u.availW(), 220));
-    \\    cmp.charts.lineChart("##dash_line", cr, &ser, .{});
-    \\    ui.space(.md);
-    \\
-    \\    var cols = [_]cmp.datatable.Column{
-    \\        .{ .title = "ID", .width = 90 },
-    \\        .{ .title = "Service", .width = 240 },
-    \\        .{ .title = "Load", .width = 120, .align_h = .right },
-    \\    };
-    \\    const gr = u.allocRect(ui.v2(u.availW(), 320));
-    \\    _ = cmp.datatable.dataGrid("##dash_grid", gr, &s.grid.?, &cols, 50_000, null, cellText);
+    \\    return el.scrollView(.{}, &.{el.alignBox(.top_center, &.{el.constrainedBox(.{ .max_width = 1184 }, &.{
+    \\        el.padding(ui.retained.EdgeInsets.all(32), &.{el.column(.{ .gap = 16 }, &.{
+    \\            el.pageHeader("@NAME@ Analytics", "Real-time telemetry & virtualized grid"),
+    \\            el.lineChart(&series, .{ .height = 220 }),
+    \\            el.dataGrid(.{ .state = &s.grid.?, .columns = &s.columns, .row_count = 50_000, .cell = cellText, .height = 360 }),
+    \\        })}),
+    \\    })})});
     \\}
     \\
 ;
@@ -297,10 +313,15 @@ const tpl_dashboard =
 const tpl_utility =
     \\const std = @import("std");
     \\const ui = @import("moonui");
+    \\const el = ui.el;
     \\
     \\const State = struct {
     \\    auto_start: bool = false,
     \\    checked_init: bool = false,
+    \\
+    \\    fn onAutoStart(_: ?*anyopaque, enabled: bool) void {
+    \\        _ = ui.os.system.setAutoStart(ui.get().allocator, "@NAME@", enabled, null);
+    \\    }
     \\};
     \\
     \\pub fn main() !void {
@@ -311,24 +332,20 @@ const tpl_utility =
     \\        return;
     \\    }
     \\    var state: State = .{};
-    \\    try ui.run(.{ .title = "@NAME@ Utility", .width = 520, .height = 420, .resizable = false }, &state, frame);
+    \\    try ui.runApp(.{ .title = "@NAME@ Utility", .width = 520, .height = 420, .resizable = false }, &state, build);
     \\}
     \\
-    \\fn frame(s: *State) void {
+    \\fn build(cx: *ui.retained.BuildContext, s: *State) ui.retained.Node {
     \\    if (!s.checked_init) {
     \\        s.checked_init = true;
     \\        s.auto_start = ui.os.system.isAutoStartEnabled(ui.get().allocator, "@NAME@");
     \\    }
-    \\    ui.beginMain(.{});
-    \\    defer ui.endMain();
-    \\    ui.pageHeader("@NAME@", "System utility template");
-    \\    ui.space(.md);
-    \\    const ps = ui.os.system.powerStatus();
-    \\    ui.text(ui.fmt("AC Power: {}  Idle: {d} ms", .{ ps.on_ac_power, ui.os.system.idleTimeMs() }), .{ .ink = .muted });
-    \\    ui.space(.sm);
-    \\    if (ui.toggle("Start with Windows", &s.auto_start)) {
-    \\        _ = ui.os.system.setAutoStart(ui.get().allocator, "@NAME@", s.auto_start, null);
-    \\    }
+    \\    const power = ui.os.system.powerStatus();
+    \\    return el.padding(ui.retained.EdgeInsets.all(32), &.{el.column(.{ .gap = 16, .main_align = .start }, &.{
+    \\        el.pageHeader("@NAME@", "System utility template"),
+    \\        el.text(cx.fmt("AC Power: {}  Idle: {d} ms", .{ power.on_ac_power, ui.os.system.idleTimeMs() }), .{ .muted = true }),
+    \\        el.toggle("Start with Windows", &s.auto_start, .{ .ctx = s, .on_change = State.onAutoStart }),
+    \\    })});
     \\}
     \\
 ;
@@ -465,7 +482,4 @@ pub fn main(init: std.process.Init) !void {
     }
 
     std.debug.print("Created MoonUI '{s}' ({s} template) at {s}\nRun:\n  cd {s}\n  zig build run\n", .{ app_name, @tagName(template), dir_path, dir_path });
-    if (template != .declarative) {
-        std.debug.print("Note: the {s} template uses the deprecated immediate-mode API. Prefer --template declarative.\n", .{@tagName(template)});
-    }
 }
