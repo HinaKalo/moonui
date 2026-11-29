@@ -110,7 +110,6 @@ pub const FileWatcher = struct {
 
     pub fn stop(self: *FileWatcher) void {
         _ = SetEvent(self.stop_event);
-        _ = CancelIoEx(self.dir_handle, null);
         if (self.thread) |t| {
             t.join();
             self.thread = null;
@@ -162,10 +161,14 @@ pub const FileWatcher = struct {
             if (ok == 0) break;
 
             const wait = WaitForMultipleObjects(2, &handles, 0, INFINITE);
-            if (wait == WAIT_OBJECT_0) break; // stop_event
-            if (wait != WAIT_OBJECT_0 + 1) break;
-
             var bytes: u32 = 0;
+            if (wait != WAIT_OBJECT_0 + 1) {
+                // Cancellation is asynchronous. Keep the buffer and OVERLAPPED
+                // alive until Windows completes this request, even on shutdown.
+                _ = CancelIoEx(self.dir_handle, &ov);
+                _ = GetOverlappedResult(self.dir_handle, &ov, &bytes, 1);
+                break;
+            }
             if (GetOverlappedResult(self.dir_handle, &ov, &bytes, 0) == 0 or bytes == 0) continue;
 
             var offset: usize = 0;
