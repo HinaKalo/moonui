@@ -69,6 +69,8 @@ pub const FileWatcher = struct {
     io_event: win32.HANDLE,
     recursive: bool,
     thread: ?std.Thread = null,
+    /// Signalled once the first directory read is pending.
+    ready_event: win32.HANDLE,
     mutex: win32.SRWLOCK = .{},
     queue: std.ArrayList(WatchEvent) = .empty,
 
@@ -94,6 +96,9 @@ pub const FileWatcher = struct {
         const io_ev = CreateEventW(null, 1, 0, null) orelse return error.EventCreateFailed;
         errdefer _ = CloseHandle(io_ev);
 
+        const ready_ev = CreateEventW(null, 1, 0, null) orelse return error.EventCreateFailed;
+        errdefer _ = CloseHandle(ready_ev);
+
         const self = try gpa.create(FileWatcher);
         errdefer gpa.destroy(self);
 
@@ -103,8 +108,13 @@ pub const FileWatcher = struct {
             .stop_event = stop_ev,
             .io_event = io_ev,
             .recursive = recursive,
+            .ready_event = ready_ev,
         };
         self.thread = try std.Thread.spawn(.{}, workerMain, .{self});
+        // Changes made before the first read is issued are not reported, so do
+        // not return until it is pending.
+        const ready = [1]win32.HANDLE{ready_ev};
+        _ = WaitForMultipleObjects(1, &ready, 0, INFINITE);
         return self;
     }
 
@@ -116,6 +126,7 @@ pub const FileWatcher = struct {
         }
         _ = CloseHandle(self.io_event);
         _ = CloseHandle(self.stop_event);
+        _ = CloseHandle(self.ready_event);
         _ = CloseHandle(self.dir_handle);
 
         self.mutex.lock();
@@ -158,6 +169,7 @@ pub const FileWatcher = struct {
                 &ov,
                 null,
             );
+            _ = SetEvent(self.ready_event);
             if (ok == 0) break;
 
             const wait = WaitForMultipleObjects(2, &handles, 0, INFINITE);
